@@ -32,7 +32,7 @@ class ChatRequest(BaseModel):
 
 
 def expected_passcode() -> str:
-    return os.getenv("ROASTI_SHARED_PASSCODE", "wilma").strip()
+    return os.getenv("ROASTI_SHARED_PASSCODE", "").strip()
 
 
 def verify_access(provided_passcode: str | None) -> None:

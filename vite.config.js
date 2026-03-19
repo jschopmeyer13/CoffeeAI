@@ -198,7 +198,7 @@ function createGeminiMiddleware(env, runtime) {
     const requestPath = (req.url || "").split("?")[0];
     const apiKey = env.GEMINI_API_KEY || "";
     const model = env.COFFEE_GRAPH_MODEL || "gemini-2.5-flash";
-    const expectedPasscode = (env.ROASTI_SHARED_PASSCODE || "wilma").trim();
+    const expectedPasscode = (env.ROASTI_SHARED_PASSCODE).trim();
     const requestHost = normalizeHost(req.headers.host || "");
     const originHost = readOriginHost(req, "origin");
     const refererHost = readOriginHost(req, "referer");
