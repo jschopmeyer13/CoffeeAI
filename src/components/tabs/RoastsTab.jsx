@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { C } from "../../constants/coffee.js";
-import { Badge, Btn, Empty, Header, Stat } from "../ui.jsx";
+import { useMemo, useState } from "react";
+import { C, ROAST_LEVELS } from "../../constants/coffee.js";
+import { isArchived } from "../../lib/inventory.js";
+import { Badge, Btn, Empty, Header, MetricCard, OverflowMenu, Panel, SectionTabs, Stat, Toolbar, Inp, Sel } from "../ui.jsx";
 
 function readHeatSetting(row) {
   return row?.temperature || row?.beanTemp || "--";
@@ -12,21 +13,10 @@ function readFanSetting(row) {
 
 function ActionCard({ title, sub, buttonLabel, onClick, disabled = false }) {
   return (
-    <div
-      style={{
-        background: C.white,
-        border: `1.5px solid ${C.border}`,
-        borderRadius: 12,
-        padding: 18,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-        gap: 14,
-      }}
-    >
+    <div className="action-card">
       <div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: C.dark, marginBottom: 6, fontFamily: "'Playfair Display', serif" }}>{title}</div>
-        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{sub}</div>
+        <h3 className="action-card__title">{title}</h3>
+        <p className="action-card__sub">{sub}</p>
       </div>
       <div>
         <Btn onClick={onClick} disabled={disabled}>
@@ -37,134 +27,170 @@ function ActionCard({ title, sub, buttonLabel, onClick, disabled = false }) {
   );
 }
 
-function WorkspaceCard({ title, sub, action, children }) {
-  return (
-    <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: 16 }}>
-      <div className="mobile-split-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted, marginBottom: 6 }}>
-            {title}
-          </div>
-          {sub && <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{sub}</div>}
-        </div>
-        {action}
-      </div>
-      {children}
-    </div>
-  );
+function sortInventory(items, sortValue) {
+  const next = [...items];
+
+  switch (sortValue) {
+    case "name":
+      return next.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    case "recent":
+    default:
+      return next.sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
+  }
 }
 
-function SectionButton({ active, children, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="roast-subtab-button"
-      style={{
-        padding: "10px 14px",
-        borderRadius: 999,
-        border: active ? `1.5px solid ${C.gold}` : `1.5px solid ${C.border}`,
-        background: active ? "rgba(214, 170, 91, 0.18)" : C.white,
-        color: active ? C.dark : C.muted,
-        fontSize: 13,
-        fontWeight: 700,
-        letterSpacing: "0.03em",
-        fontFamily: "inherit",
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-        transition: "background 0.16s ease, border-color 0.16s ease, color 0.16s ease",
-      }}
-    >
-      {children}
-    </button>
-  );
+function sortProfiles(items, sortValue) {
+  const next = [...items];
+
+  switch (sortValue) {
+    case "name":
+      return next.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    case "steps":
+      return next.sort((a, b) => (b.profileRows?.length || 0) - (a.profileRows?.length || 0));
+    case "recent":
+    default:
+      return next.sort((a, b) => (b.updatedAt || b.savedAt || "").localeCompare(a.updatedAt || a.savedAt || ""));
+  }
 }
 
-function BeanCompactCard({ bean, expanded, onToggle }) {
+function sortRoasts(items, sortValue) {
+  const next = [...items];
+
+  switch (sortValue) {
+    case "bean":
+      return next.sort((a, b) => (a.greenBeanName || "").localeCompare(b.greenBeanName || ""));
+    case "level":
+      return next.sort((a, b) => (a.targetRoastLevel || "").localeCompare(b.targetRoastLevel || ""));
+    case "recent":
+    default:
+      return next.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }
+}
+
+function InventoryRow({ bean, expanded, onToggle, onEdit, onArchive, onRepurchase, onDelete, deleteDisabled = false }) {
+  const archived = isArchived(bean);
+  const purchases = Array.isArray(bean.purchaseHistory) ? [...bean.purchaseHistory].reverse() : [];
+
   return (
-    <div style={{ border: `1px solid ${C.borderLt}`, borderRadius: 12, padding: 12, background: "#fffdf7" }}>
-      <div className="mobile-split-row" style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+    <article className="library-row">
+      <div className="library-row__summary">
         {bean.imageDataUrl && (
-          <img
-            src={bean.imageDataUrl}
-            alt={bean.name}
-            style={{ width: 74, height: 74, objectFit: "cover", borderRadius: 10, border: `1px solid ${C.borderLt}`, flexShrink: 0 }}
-          />
+          <div className="library-row__media">
+            <img src={bean.imageDataUrl} alt={bean.name} />
+          </div>
         )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: C.dark, marginBottom: 4, fontFamily: "'Playfair Display', serif" }}>{bean.name}</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {bean.process && <Badge label={bean.process} color={C.muted} />}
-            {bean.origin && <Badge label={bean.origin} color={C.brown} />}
-            {bean.variety && <Badge label={bean.variety} color="#5a7a5a" />}
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ fontSize: 12, color: C.muted }}>
-              {bean.weight ? `${bean.weight}g` : "Weight not set"}
+
+        <div className="library-row__body">
+          <div className="library-row__top">
+            <div style={{ minWidth: 0 }}>
+              <h3 className="library-row__title">{bean.name}</h3>
+              <div className="library-row__sub">
+                {bean.origin || "Origin not set"}
+                {bean.purchaseDate ? ` · Last purchased ${bean.purchaseDate}` : ""}
+              </div>
             </div>
-            <Btn variant="ghost" onClick={onToggle}>
-              {expanded ? "Less" : "Expand"}
-            </Btn>
+            <div className="mobile-inline-actions" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              {archived && <Badge label="Archived" color="var(--muted)" subtle />}
+              <OverflowMenu
+                items={[
+                  { label: "Edit Bean", onClick: () => onEdit(bean) },
+                  archived
+                    ? { label: "Repurchase Bean", onClick: () => onRepurchase(bean) }
+                    : { label: "Archive Bean", onClick: () => onArchive(bean) },
+                  {
+                    label: deleteDisabled ? "Delete Unavailable" : "Delete Bean",
+                    onClick: () => onDelete(bean),
+                    disabled: deleteDisabled,
+                    danger: !deleteDisabled,
+                  },
+                ]}
+              />
+            </div>
           </div>
+
+          <div className="library-row__meta">
+            {bean.process && <Badge label={bean.process} color="var(--muted)" subtle />}
+            {bean.variety && <Badge label={bean.variety} color="var(--success)" subtle />}
+            {bean.weight && <Badge label={`${bean.weight}g`} color="var(--espresso)" subtle />}
+          </div>
+
+          {bean.notes && !expanded && (
+            <p style={{ margin: "12px 0 0", color: "var(--muted)", fontSize: 13, lineHeight: 1.6 }}>
+              {bean.notes.slice(0, 140)}{bean.notes.length > 140 ? "..." : ""}
+            </p>
+          )}
         </div>
+      </div>
+
+      <div className="library-row__footer">
+        <div className="library-row__stats">
+          <span>{purchases.length || 1} purchase{(purchases.length || 1) === 1 ? "" : "s"}</span>
+          {bean.updatedAt && <span>Updated {bean.updatedAt}</span>}
+        </div>
+        <Btn variant="ghost" onClick={onToggle}>{expanded ? "Collapse" : "Details"}</Btn>
       </div>
 
       {expanded && (
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.borderLt}` }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
-            {bean.purchaseDate && <Stat label="Purchased" value={bean.purchaseDate} />}
-            {bean.weight && <Stat label="Weight" value={`${bean.weight}g`} />}
-            {bean.process && <Stat label="Process" value={bean.process} />}
-            {bean.variety && <Stat label="Variety" value={bean.variety} />}
-          </div>
-          {bean.notes && <p style={{ margin: "12px 0 0", fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{bean.notes}</p>}
-          {bean.links?.length > 0 && (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-              {bean.links.map((link) => (
-                <a key={link} href={link} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: C.accent, textDecoration: "none" }}>
-                  {link}
-                </a>
-              ))}
+        <div className="library-row__details">
+          {bean.notes && <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>{bean.notes}</div>}
+          {purchases.length > 0 && (
+            <div>
+              <div className="panel__title" style={{ marginBottom: 10 }}>Purchase History</div>
+              <div className="mini-history">
+                {purchases.slice(0, 4).map((purchase) => (
+                  <div key={purchase.id} className="mini-history__row">
+                    <span>{purchase.date || "Undated purchase"}</span>
+                    <span>{purchase.weight ? `${purchase.weight}g` : "Weight not set"}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>
       )}
-    </div>
+    </article>
   );
 }
 
-function RoastProfileCompactCard({ profile, expanded, onToggle, onEditProfile, onCopyProfile }) {
+function RoastProfileRow({ profile, expanded, onToggle, onEditProfile, onCopyProfile, onDeleteProfile }) {
   return (
-    <div style={{ border: `1px solid ${C.borderLt}`, borderRadius: 12, padding: 12, background: "#fffdf7" }}>
-      <div className="mobile-split-row" style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: C.dark, marginBottom: 4, fontFamily: "'Playfair Display', serif" }}>{profile.name}</div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
-            {profile.targetRoastLevel && <Badge label={profile.targetRoastLevel} color="#8b4513" />}
-            {profile.profileRows?.length > 0 && <Badge label={`${profile.profileRows.length} steps`} color={C.brown} />}
-          </div>
-          <div style={{ fontSize: 12, color: C.muted }}>
+    <article className="library-row">
+      <div className="library-row__top">
+        <div style={{ minWidth: 0 }}>
+          <h3 className="library-row__title">{profile.name}</h3>
+          <div className="library-row__sub">
             {profile.updatedAt ? `Updated ${profile.updatedAt}` : profile.savedAt ? `Saved ${profile.savedAt}` : "No date yet"}
           </div>
+          <div className="library-row__meta">
+            {profile.targetRoastLevel && <Badge label={profile.targetRoastLevel} color="var(--accent)" />}
+            {profile.profileRows?.length > 0 && <Badge label={`${profile.profileRows.length} steps`} color="var(--muted)" subtle />}
+          </div>
         </div>
-        <div className="mobile-inline-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <Btn variant="ghost" onClick={() => onCopyProfile(profile)}>
-            Copy
-          </Btn>
-          <Btn variant="ghost" onClick={() => onEditProfile(profile)}>
-            Edit
-          </Btn>
-          <Btn variant="ghost" onClick={onToggle}>
-            {expanded ? "Less" : "Expand"}
-          </Btn>
+        <div className="mobile-inline-actions" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <Btn variant="ghost" onClick={() => onCopyProfile(profile)}>Copy</Btn>
+          <OverflowMenu
+            items={[
+              { label: "Edit Profile", onClick: () => onEditProfile(profile) },
+              { label: "Delete Profile", onClick: () => onDeleteProfile(profile), danger: true },
+            ]}
+          />
         </div>
       </div>
 
+      <div className="library-row__footer">
+        <div className="library-row__stats">
+          {profile.chargeTemp && <span>Charge {profile.chargeTemp}</span>}
+          <span>{profile.profileRows?.length || 0} planned steps</span>
+        </div>
+        <Btn variant="ghost" onClick={onToggle}>{expanded ? "Collapse" : "Details"}</Btn>
+      </div>
+
       {expanded && (
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.borderLt}` }}>
-          {profile.notes && <p style={{ margin: "0 0 12px", fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{profile.notes}</p>}
+        <div className="library-row__details">
+          {profile.notes && <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>{profile.notes}</div>}
           {profile.profileRows?.length > 0 && (
             <div style={{ overflowX: "auto" }}>
-              <table className="roast-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: 440 }}>
+              <table className="roast-table" style={{ minWidth: 420 }}>
                 <thead>
                   <tr>
                     <th style={{ textAlign: "left", padding: "0 0 8px", fontSize: 11, color: C.muted }}>Fan</th>
@@ -175,10 +201,10 @@ function RoastProfileCompactCard({ profile, expanded, onToggle, onEditProfile, o
                 </thead>
                 <tbody>
                   {profile.profileRows.map((row, index) => (
-                    <tr key={`${profile.id}-row-${index}`} style={{ borderTop: `1px solid ${C.borderLt}` }}>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.dark }}>{readFanSetting(row)}</td>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.dark }}>{readHeatSetting(row)}</td>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.dark }}>{row.time || "--:--"}</td>
+                    <tr key={`${profile.id}-${index}`} style={{ borderTop: "1px solid var(--border-soft)" }}>
+                      <td style={{ padding: "8px 0", fontSize: 13 }}>{readFanSetting(row)}</td>
+                      <td style={{ padding: "8px 0", fontSize: 13 }}>{readHeatSetting(row)}</td>
+                      <td style={{ padding: "8px 0", fontSize: 13 }}>{row.time || "--:--"}</td>
                       <td style={{ padding: "8px 0", fontSize: 13, color: C.muted }}>{row.description || row.notes || ""}</td>
                     </tr>
                   ))}
@@ -188,11 +214,11 @@ function RoastProfileCompactCard({ profile, expanded, onToggle, onEditProfile, o
           )}
         </div>
       )}
-    </div>
+    </article>
   );
 }
 
-function CompletedRoastCompactCard({ roast, expanded, onToggle }) {
+function CompletedRoastCard({ roast }) {
   const loss = roast.greenWeight && roast.finalWeight
     ? ((1 - parseFloat(roast.finalWeight) / parseFloat(roast.greenWeight)) * 100).toFixed(1)
     : null;
@@ -201,297 +227,321 @@ function CompletedRoastCompactCard({ roast, expanded, onToggle }) {
     : null;
 
   return (
-    <div style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: "16px 18px" }}>
-      <div className="mobile-split-row" style={{ display: "flex", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 180 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7, flexWrap: "wrap" }}>
-            <Badge label={roast.targetRoastLevel || "Roast"} color="#8b4513" />
-            <span style={{ fontSize: 12, color: C.muted }}>{roast.date}</span>
+    <article className="history-card">
+      <div className="history-card__top">
+        <div style={{ minWidth: 0 }}>
+          <div className="history-card__badges">
+            <Badge label={roast.targetRoastLevel || "Roast"} color="var(--accent)" />
+            <Badge label={roast.date} color="var(--muted)" subtle />
+            {roast.roastProfileName && <Badge label={roast.roastProfileName} color="var(--espresso)" subtle />}
           </div>
-          <p style={{ margin: "0 0 3px", fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "'Playfair Display', serif" }}>{roast.greenBeanName}</p>
-          {roast.origin && <p style={{ margin: 0, fontSize: 13, color: C.muted }}>{roast.origin}</p>}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-            {roast.process && <Badge label={roast.process} color={C.muted} />}
-            {roast.variety && <Badge label={roast.variety} color="#5a7a5a" />}
-            {roast.roastProfileName && <Badge label={roast.roastProfileName} color={C.brown} />}
+          <h3 className="history-card__title">{roast.greenBeanName || "Unknown bean"}</h3>
+          <div className="history-card__sub">{roast.origin || "Origin not set"}</div>
+          <div className="history-card__badges" style={{ marginTop: 10 }}>
+            {roast.process && <Badge label={roast.process} color="var(--muted)" subtle />}
+            {roast.variety && <Badge label={roast.variety} color="var(--success)" subtle />}
           </div>
+          {roast.notes && (
+            <p style={{ margin: "10px 0 0", color: "var(--muted)", fontSize: 13, lineHeight: 1.65 }}>
+              {roast.notes}
+            </p>
+          )}
         </div>
-        <div style={{ display: "flex", gap: 18, flexShrink: 0, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
           {roast.duration && <Stat label="Duration" value={`${roast.duration} min`} />}
           {roast.firstCrack && <Stat label="1C" value={`${roast.firstCrack} min`} />}
           {loss && <Stat label="Loss" value={`${loss}%`} />}
+          {dtr && <Stat label="DTR" value={`${dtr}%`} />}
         </div>
       </div>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginTop: 12, flexWrap: "wrap" }}>
-        <div style={{ fontSize: 12, color: C.muted }}>
-          {dtr ? `DTR ${dtr}%` : roast.developmentClock ? `Development ${roast.developmentClock}` : "Tap to view full roast details"}
-        </div>
-        <Btn variant="ghost" onClick={onToggle}>
-          {expanded ? "Less" : "Expand"}
-        </Btn>
-      </div>
-
-      {expanded && (
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.borderLt}` }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: roast.profileRows?.length ? 12 : 0 }}>
-            {roast.greenWeight && <Stat label="Green" value={`${roast.greenWeight}g`} />}
-            {roast.finalWeight && <Stat label="Final" value={`${roast.finalWeight}g`} />}
-            {roast.developmentClock && <Stat label="Dev Clock" value={roast.developmentClock} />}
-            {dtr && <Stat label="DTR" value={`${dtr}%`} />}
-          </div>
-          {roast.profileRows?.length > 0 && (
-            <div style={{ overflowX: "auto" }}>
-              <table className="roast-table" style={{ width: "100%", borderCollapse: "collapse", minWidth: 440 }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: "left", padding: "0 0 8px", fontSize: 11, color: C.muted }}>Fan</th>
-                    <th style={{ textAlign: "left", padding: "0 0 8px", fontSize: 11, color: C.muted }}>Heat</th>
-                    <th style={{ textAlign: "left", padding: "0 0 8px", fontSize: 11, color: C.muted }}>Time</th>
-                    <th style={{ textAlign: "left", padding: "0 0 8px", fontSize: 11, color: C.muted }}>Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roast.profileRows.map((row, index) => (
-                    <tr key={`${roast.id}-row-${index}`} style={{ borderTop: `1px solid ${C.borderLt}` }}>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.dark }}>{readFanSetting(row)}</td>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.dark }}>{readHeatSetting(row)}</td>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.dark }}>{row.time || "--:--"}</td>
-                      <td style={{ padding: "8px 0", fontSize: 13, color: C.muted }}>{row.description || row.notes || ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {roast.notes && <p style={{ margin: "12px 0 0", fontSize: 13, color: C.muted, lineHeight: 1.6 }}>{roast.notes}</p>}
-        </div>
-      )}
-    </div>
+    </article>
   );
 }
 
 export default function RoastsTab({
   roastBeans,
+  activeRoastBeanCount = roastBeans.length,
   roasts,
   roastProfiles,
   onAddBean,
+  onEditBean,
+  onArchiveBean,
+  onRepurchaseBean,
+  onDeleteBean,
   onCreateProfile,
   onEditProfile,
   onCopyProfile,
+  onDeleteProfile,
   onActiveRoast,
 }) {
   const [activeSection, setActiveSection] = useState("overview");
+  const [beanSearch, setBeanSearch] = useState("");
+  const [beanStatusFilter, setBeanStatusFilter] = useState("active");
+  const [beanSort, setBeanSort] = useState("recent");
+  const [profileSearch, setProfileSearch] = useState("");
+  const [profileSort, setProfileSort] = useState("recent");
+  const [roastSearch, setRoastSearch] = useState("");
+  const [roastLevelFilter, setRoastLevelFilter] = useState("all");
+  const [roastSort, setRoastSort] = useState("recent");
   const [expandedBeanIds, setExpandedBeanIds] = useState({});
   const [expandedProfileIds, setExpandedProfileIds] = useState({});
-  const [expandedRoastIds, setExpandedRoastIds] = useState({});
 
-  const sortedBeans = [...roastBeans].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  const sortedProfiles = [...roastProfiles].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  const sortedRoasts = [...roasts].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  const visibleBeans = useMemo(() => {
+    const query = beanSearch.trim().toLowerCase();
+    const next = roastBeans.filter((bean) => {
+      const archived = isArchived(bean);
+      const matchesStatus = beanStatusFilter === "all"
+        ? true
+        : beanStatusFilter === "archived"
+          ? archived
+          : !archived;
+      const haystack = [bean.name, bean.origin, bean.variety, bean.process, bean.notes].join(" ").toLowerCase();
+      return matchesStatus && (!query || haystack.includes(query));
+    });
 
-  const overviewBeans = sortedBeans.slice(0, 3);
-  const overviewProfiles = sortedProfiles.slice(0, 3);
-  const overviewRoasts = sortedRoasts.slice(0, 3);
+    return sortInventory(next, beanSort);
+  }, [beanSearch, beanSort, beanStatusFilter, roastBeans]);
 
-  const toggleExpanded = (setter, id) => setter((prev) => ({ ...prev, [id]: !prev[id] }));
+  const visibleProfiles = useMemo(() => {
+    const query = profileSearch.trim().toLowerCase();
+    const next = roastProfiles.filter((profile) => {
+      const haystack = [profile.name, profile.targetRoastLevel, profile.notes].join(" ").toLowerCase();
+      return !query || haystack.includes(query);
+    });
+
+    return sortProfiles(next, profileSort);
+  }, [profileSearch, profileSort, roastProfiles]);
+
+  const visibleRoasts = useMemo(() => {
+    const query = roastSearch.trim().toLowerCase();
+    const next = roasts.filter((roast) => {
+      const matchesLevel = roastLevelFilter === "all" || roast.targetRoastLevel === roastLevelFilter;
+      const haystack = [roast.greenBeanName, roast.origin, roast.roastProfileName, roast.notes].join(" ").toLowerCase();
+      return matchesLevel && (!query || haystack.includes(query));
+    });
+
+    return sortRoasts(next, roastSort);
+  }, [roastLevelFilter, roastSearch, roastSort, roasts]);
+
+  const overviewBeans = visibleBeans.slice(0, 3);
+  const overviewProfiles = visibleProfiles.slice(0, 3);
+  const overviewRoasts = visibleRoasts.slice(0, 3);
+
+  const activeGreenBeans = roastBeans.filter((bean) => !isArchived(bean)).length;
+  const archivedGreenBeans = roastBeans.filter((bean) => isArchived(bean)).length;
 
   const sectionButtons = [
     { id: "overview", label: `Overview (${roasts.length})` },
     { id: "beans", label: `Green Beans (${roastBeans.length})` },
-    { id: "profiles", label: `Roast Profiles (${roastProfiles.length})` },
-    { id: "history", label: `Completed Roasts (${roasts.length})` },
+    { id: "profiles", label: `Profiles (${roastProfiles.length})` },
+    { id: "history", label: `History (${roasts.length})` },
   ];
 
   return (
     <div>
       <Header
+        eyebrow="Roasting"
         title="Roast Workspace"
-        sub={`${roastBeans.length} green beans · ${roastProfiles.length} profiles · ${roasts.length} completed roasts`}
+        sub="Run active roasts with less friction, keep green coffee organized, and make saved profiles and roast history much easier to browse."
+        action={activeRoastBeanCount > 0 ? <Btn onClick={onActiveRoast}>+ Start Roast</Btn> : <Btn onClick={onAddBean}>+ Add Green Bean</Btn>}
       />
 
-      <div className="roast-subtab-strip" style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 6, marginBottom: 18 }}>
-        {sectionButtons.map((section) => (
-          <SectionButton key={section.id} active={activeSection === section.id} onClick={() => setActiveSection(section.id)}>
-            {section.label}
-          </SectionButton>
-        ))}
+      <div className="metric-grid">
+        <MetricCard label="Active Green Beans" value={activeGreenBeans} detail="Only active beans are offered in default roast selectors." />
+        <MetricCard label="Archived Green Beans" value={archivedGreenBeans} detail="Keep older bags searchable without cluttering the active roasting queue." />
+        <MetricCard label="Saved Profiles" value={roastProfiles.length} detail="Compact profiles keep reusable schedules easy to skim and compare." />
+        <MetricCard label="Completed Roasts" value={roasts.length} detail="Each roast still generates a home-roasted bean for the brew side." tone="warm" />
       </div>
 
+      <SectionTabs items={sectionButtons} value={activeSection} onChange={setActiveSection} />
+
       {activeSection === "overview" && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+        <div style={{ display: "grid", gap: 18 }}>
+          <div className="action-grid">
             <ActionCard
-              title="1. Add Green Bean"
-              sub="Save a green coffee with bag photo scanning so you can roast it later."
-              buttonLabel="+ Add Bean"
+              title="Green Bean Library"
+              sub="Store green coffee, archive finished bags, and repurchase favorites without creating duplicate clutter."
+              buttonLabel="+ Add Green Bean"
               onClick={onAddBean}
             />
             <ActionCard
-              title="2. Roast Profiles"
-              sub="Create and edit named roast profiles with heat, fan, and timing steps."
+              title="Roast Profiles"
+              sub="Keep your reusable profile steps tidy, editable, copyable, and safe to remove when they go stale."
               buttonLabel="+ Create Profile"
               onClick={onCreateProfile}
             />
             <ActionCard
-              title="3. Active Roast"
-              sub="Choose a saved bean, optionally load a roast profile, then roast live with timer, first crack tracking, and notes."
+              title="Active Roast"
+              sub="Load a saved bean and optional profile, track first crack live, then save the completed roast back into history."
               buttonLabel="+ Start Roast"
               onClick={onActiveRoast}
-              disabled={roastBeans.length === 0}
+              disabled={activeRoastBeanCount === 0}
             />
           </div>
 
-          <div className="mobile-stack-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-            <WorkspaceCard
-              title="Green Bean Library"
-              sub={roastBeans.length === 0 ? "No green beans saved yet." : "Recent green beans ready to roast."}
-              action={<Btn variant="ghost" onClick={() => setActiveSection("beans")}>View all</Btn>}
-            >
+          <div className="split-grid">
+            <Panel title="Recent Green Beans" sub="A quick look at the beans still shaping your roasting queue." action={<Btn variant="ghost" onClick={() => setActiveSection("beans")}>View All</Btn>}>
               {overviewBeans.length === 0 ? (
-                <div style={{ fontSize: 13, color: C.muted }}>Add your first green bean to start building the library.</div>
+                <div style={{ fontSize: 13, color: C.muted }}>No green beans saved yet.</div>
               ) : (
-                <div style={{ display: "grid", gap: 10 }}>
+                <div className="collection-list">
                   {overviewBeans.map((bean) => (
-                    <BeanCompactCard
+                    <InventoryRow
                       key={bean.id}
                       bean={bean}
                       expanded={!!expandedBeanIds[bean.id]}
-                      onToggle={() => toggleExpanded(setExpandedBeanIds, bean.id)}
+                      onToggle={() => setExpandedBeanIds((prev) => ({ ...prev, [bean.id]: !prev[bean.id] }))}
+                      onEdit={onEditBean}
+                  onArchive={onArchiveBean}
+                  onRepurchase={onRepurchaseBean}
+                  onDelete={onDeleteBean}
+                      deleteDisabled={roasts.some((roast) => roast.beanId === bean.id)}
                     />
                   ))}
                 </div>
               )}
-            </WorkspaceCard>
+            </Panel>
 
-            <WorkspaceCard
-              title="Saved Roast Profiles"
-              sub={roastProfiles.length === 0 ? "No roast profiles saved yet." : "Recent profiles you can reuse or adjust."}
-              action={<Btn variant="ghost" onClick={() => setActiveSection("profiles")}>View all</Btn>}
-            >
+            <Panel title="Recent Profiles" sub="Open the ones you actually use instead of scanning a long wall of detail." action={<Btn variant="ghost" onClick={() => setActiveSection("profiles")}>View All</Btn>}>
               {overviewProfiles.length === 0 ? (
-                <div style={{ fontSize: 13, color: C.muted }}>Create a roast profile to guide active roasts.</div>
+                <div style={{ fontSize: 13, color: C.muted }}>No roast profiles saved yet.</div>
               ) : (
-                <div style={{ display: "grid", gap: 10 }}>
+                <div className="collection-list">
                   {overviewProfiles.map((profile) => (
-                    <RoastProfileCompactCard
+                    <RoastProfileRow
                       key={profile.id}
                       profile={profile}
                       expanded={!!expandedProfileIds[profile.id]}
-                      onToggle={() => toggleExpanded(setExpandedProfileIds, profile.id)}
+                      onToggle={() => setExpandedProfileIds((prev) => ({ ...prev, [profile.id]: !prev[profile.id] }))}
                       onEditProfile={onEditProfile}
                       onCopyProfile={onCopyProfile}
+                      onDeleteProfile={onDeleteProfile}
                     />
                   ))}
                 </div>
               )}
-            </WorkspaceCard>
+            </Panel>
           </div>
 
-          <WorkspaceCard
-            title="Completed Roasts"
-            sub={roasts.length === 0 ? "No completed roasts logged yet." : "Your most recent completed roasts."}
-            action={<Btn variant="ghost" onClick={() => setActiveSection("history")}>View all</Btn>}
-          >
+          <Panel title="Recent Completed Roasts" sub="Your latest roasts stay front and center without overwhelming the rest of the workspace." action={<Btn variant="ghost" onClick={() => setActiveSection("history")}>View All</Btn>}>
             {overviewRoasts.length === 0 ? (
               <Empty
-                icon="🔥"
                 title="No roasts logged"
-                sub="Add a green bean, create a profile, and start your first active roast."
-                onAdd={roastBeans.length > 0 ? onActiveRoast : null}
+                sub="Add a green bean, create a profile, and start your first roast."
+                onAdd={activeRoastBeanCount > 0 ? onActiveRoast : null}
                 addLabel="Start Roast"
               />
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="collection-list">
                 {overviewRoasts.map((roast) => (
-                  <CompletedRoastCompactCard
-                    key={roast.id}
-                    roast={roast}
-                    expanded={!!expandedRoastIds[roast.id]}
-                    onToggle={() => toggleExpanded(setExpandedRoastIds, roast.id)}
-                  />
+                  <CompletedRoastCard key={roast.id} roast={roast} />
                 ))}
               </div>
             )}
-          </WorkspaceCard>
+          </Panel>
         </div>
       )}
 
       {activeSection === "beans" && (
-        <WorkspaceCard
-          title="Green Bean Library"
-          sub="Compact cards keep the library easy to scan. Expand a bean for more details."
-          action={<Btn onClick={onAddBean}>+ Add Bean</Btn>}
-        >
-          {sortedBeans.length === 0 ? (
-            <div style={{ fontSize: 13, color: C.muted }}>No green beans saved yet.</div>
+        <Panel title="Green Bean Library" sub="Archive and repurchase keep your roastable inventory accurate without losing context." action={<Btn onClick={onAddBean}>+ Add Green Bean</Btn>}>
+          <Toolbar>
+            <Inp value={beanSearch} onChange={(event) => setBeanSearch(event.target.value)} placeholder="Search bean, origin, process, or notes" />
+            <Sel value={beanStatusFilter} onChange={(event) => setBeanStatusFilter(event.target.value)}>
+              <option value="active">Active</option>
+              <option value="archived">Archived</option>
+              <option value="all">All statuses</option>
+            </Sel>
+            <Sel value={beanSort} onChange={(event) => setBeanSort(event.target.value)}>
+              <option value="recent">Sort: Recently Updated</option>
+              <option value="name">Sort: Name</option>
+            </Sel>
+          </Toolbar>
+
+          {visibleBeans.length === 0 ? (
+            <div style={{ fontSize: 13, color: C.muted }}>No green beans match those filters.</div>
           ) : (
-            <div style={{ display: "grid", gap: 12 }}>
-              {sortedBeans.map((bean) => (
-                <BeanCompactCard
+            <div className="collection-list">
+              {visibleBeans.map((bean) => (
+                <InventoryRow
                   key={bean.id}
                   bean={bean}
                   expanded={!!expandedBeanIds[bean.id]}
-                  onToggle={() => toggleExpanded(setExpandedBeanIds, bean.id)}
+                  onToggle={() => setExpandedBeanIds((prev) => ({ ...prev, [bean.id]: !prev[bean.id] }))}
+                  onEdit={onEditBean}
+                  onArchive={onArchiveBean}
+                  onRepurchase={onRepurchaseBean}
+                  onDelete={onDeleteBean}
+                  deleteDisabled={roasts.some((roast) => roast.beanId === bean.id)}
                 />
               ))}
             </div>
           )}
-        </WorkspaceCard>
+        </Panel>
       )}
 
       {activeSection === "profiles" && (
-        <WorkspaceCard
-          title="Roast Profiles"
-          sub="Keep reusable profiles compact by default, then expand the ones you want to inspect."
-          action={<Btn onClick={onCreateProfile}>+ Create Profile</Btn>}
-        >
-          {sortedProfiles.length === 0 ? (
-            <div style={{ fontSize: 13, color: C.muted }}>No roast profiles saved yet.</div>
+        <Panel title="Roast Profiles" sub="Profiles stay compact first, then expand only when you need the full schedule." action={<Btn onClick={onCreateProfile}>+ Create Profile</Btn>}>
+          <Toolbar>
+            <Inp value={profileSearch} onChange={(event) => setProfileSearch(event.target.value)} placeholder="Search profile, level, or notes" />
+            <Sel value={profileSort} onChange={(event) => setProfileSort(event.target.value)}>
+              <option value="recent">Sort: Recently Updated</option>
+              <option value="name">Sort: Name</option>
+              <option value="steps">Sort: Most Steps</option>
+            </Sel>
+          </Toolbar>
+
+          {visibleProfiles.length === 0 ? (
+            <div style={{ fontSize: 13, color: C.muted }}>No roast profiles match those filters.</div>
           ) : (
-            <div style={{ display: "grid", gap: 10 }}>
-              {sortedProfiles.map((profile) => (
-                <RoastProfileCompactCard
+            <div className="collection-list">
+              {visibleProfiles.map((profile) => (
+                <RoastProfileRow
                   key={profile.id}
                   profile={profile}
                   expanded={!!expandedProfileIds[profile.id]}
-                  onToggle={() => toggleExpanded(setExpandedProfileIds, profile.id)}
+                  onToggle={() => setExpandedProfileIds((prev) => ({ ...prev, [profile.id]: !prev[profile.id] }))}
                   onEditProfile={onEditProfile}
                   onCopyProfile={onCopyProfile}
+                  onDeleteProfile={onDeleteProfile}
                 />
               ))}
             </div>
           )}
-        </WorkspaceCard>
+        </Panel>
       )}
 
       {activeSection === "history" && (
-        <WorkspaceCard
-          title="Completed Roasts"
-          sub="Recent roasts stay compact first, with schedules and notes only when you open them."
-          action={roastBeans.length > 0 ? <Btn onClick={onActiveRoast}>+ Start Roast</Btn> : null}
-        >
-          {sortedRoasts.length === 0 ? (
+        <Panel title="Completed Roasts" sub="Search the roast history by bean name, profile, or roast level." action={activeRoastBeanCount > 0 ? <Btn onClick={onActiveRoast}>+ Start Roast</Btn> : null}>
+          <Toolbar>
+            <Inp value={roastSearch} onChange={(event) => setRoastSearch(event.target.value)} placeholder="Search bean, origin, profile, or roast notes" />
+            <Sel value={roastLevelFilter} onChange={(event) => setRoastLevelFilter(event.target.value)}>
+              <option value="all">All roast levels</option>
+              {ROAST_LEVELS.map((level) => (
+                <option key={level} value={level}>{level}</option>
+              ))}
+            </Sel>
+            <Sel value={roastSort} onChange={(event) => setRoastSort(event.target.value)}>
+              <option value="recent">Sort: Recent</option>
+              <option value="bean">Sort: Bean</option>
+              <option value="level">Sort: Roast Level</option>
+            </Sel>
+          </Toolbar>
+
+          {visibleRoasts.length === 0 ? (
             <Empty
-              icon="🔥"
-              title="No roasts logged"
-              sub="Add a green bean, create a profile, and start your first active roast."
-              onAdd={roastBeans.length > 0 ? onActiveRoast : null}
+              title="No roasts match those filters"
+              sub="Try a broader search or start your next roast."
+              onAdd={activeRoastBeanCount > 0 ? onActiveRoast : null}
               addLabel="Start Roast"
             />
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {sortedRoasts.map((roast) => (
-                <CompletedRoastCompactCard
-                  key={roast.id}
-                  roast={roast}
-                  expanded={!!expandedRoastIds[roast.id]}
-                  onToggle={() => toggleExpanded(setExpandedRoastIds, roast.id)}
-                />
+            <div className="collection-list">
+              {visibleRoasts.map((roast) => (
+                <CompletedRoastCard key={roast.id} roast={roast} />
               ))}
             </div>
           )}
-        </WorkspaceCard>
+        </Panel>
       )}
     </div>
   );

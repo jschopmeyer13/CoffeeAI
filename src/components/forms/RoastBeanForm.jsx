@@ -2,19 +2,37 @@ import { useRef, useState } from "react";
 import { PROCESSES, todayFn, uid } from "../../constants/coffee.js";
 import { readFileAsDataUrl } from "../../lib/files.js";
 import { extractRoastDetailsFromImage, useGeminiAvailability } from "../../lib/gemini.js";
+import { buildManagedInventoryRecord } from "../../lib/inventory.js";
 import { Btn, Field, Inp, Sel, Txt } from "../ui.jsx";
 
-export default function RoastBeanForm({ onSave, onClose }) {
-  const [form, setForm] = useState({
-    name: "",
-    origin: "",
-    variety: "",
-    process: "",
-    weight: "",
-    purchaseDate: todayFn(),
-    notes: "",
-    imageDataUrl: "",
-  });
+function buildInitialForm(bean, mode) {
+  if (!bean) {
+    return {
+      name: "",
+      origin: "",
+      variety: "",
+      process: "",
+      weight: "",
+      purchaseDate: todayFn(),
+      notes: "",
+      imageDataUrl: "",
+    };
+  }
+
+  return {
+    name: bean.name || "",
+    origin: bean.origin || "",
+    variety: bean.variety || "",
+    process: bean.process || "",
+    weight: bean.weight || "",
+    purchaseDate: mode === "repurchase" ? todayFn() : (bean.purchaseDate || todayFn()),
+    notes: bean.notes || "",
+    imageDataUrl: bean.imageDataUrl || "",
+  };
+}
+
+export default function RoastBeanForm({ onSave, onClose, bean = null, mode = "create" }) {
+  const [form, setForm] = useState(() => buildInitialForm(bean, mode));
   const [scanState, setScanState] = useState({ loading: false, error: "", fileName: "" });
   const fileInputRef = useRef(null);
   const { enabled: canScan, requiresPasscode, authenticated } = useGeminiAvailability();
@@ -68,6 +86,13 @@ export default function RoastBeanForm({ onSave, onClose }) {
           border: "1px solid rgba(181, 98, 28, 0.18)",
         }}
       >
+        {(mode === "edit" || mode === "repurchase") && (
+          <div style={{ marginBottom: 12, fontSize: 12, color: "#8b6c4a", lineHeight: 1.5 }}>
+            {mode === "repurchase"
+              ? "Repurchasing reactivates this green bean and records a fresh bag purchase."
+              : "Edit the current green bean details without removing roast history."}
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, color: "#5c3317", marginBottom: 4 }}>Scan green coffee bag with Gemini</div>
@@ -148,12 +173,22 @@ export default function RoastBeanForm({ onSave, onClose }) {
         <Btn
           onClick={() => {
             if (!form.name) return;
-            onSave({ ...form, id: uid(), createdAt: todayFn() });
-            onClose();
+            onSave({
+              ...buildManagedInventoryRecord({
+                nextFields: {
+                  ...form,
+                  updatedAt: todayFn(),
+                },
+                existingItem: bean,
+                mode,
+              }),
+              id: mode === "create" ? uid() : bean.id,
+              createdAt: mode === "create" ? todayFn() : bean.createdAt,
+            });
           }}
           disabled={!form.name}
         >
-          Add Bean
+          {mode === "edit" ? "Save Bean" : mode === "repurchase" ? "Repurchase Bean" : "Add Bean"}
         </Btn>
       </div>
     </div>

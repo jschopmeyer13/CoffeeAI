@@ -427,9 +427,8 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
                         height: 28,
                         borderRadius: 999,
                         border: "1.5px solid rgba(161, 75, 43, 0.24)",
-                        background: "linear-gradient(180deg, rgba(255, 244, 236, 0.98), rgba(249, 225, 214, 0.98))",
+                        background: "#fff6f1",
                         color: "#a14b2b",
-                        boxShadow: "0 3px 10px rgba(161, 75, 43, 0.14)",
                         fontSize: 17,
                         lineHeight: 1,
                         cursor: form.profileRows.length === 1 ? "not-allowed" : "pointer",
@@ -461,7 +460,7 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
           style={{
             padding: "12px 16px 14px",
             borderTop: "1px solid rgba(139, 108, 74, 0.12)",
-            background: "linear-gradient(180deg, rgba(255, 253, 247, 0.92), rgba(252, 244, 233, 0.96))",
+            background: "#fdf8ee",
           }}
         >
           <button
@@ -526,7 +525,6 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
               id: uid(),
               createdAt: todayFn(),
             });
-            onClose();
           }}
           disabled={!form.beanId}
         >
