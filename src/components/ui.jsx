@@ -68,19 +68,29 @@ export function Field({ label, children, half, hint }) {
   );
 }
 
-export function Inp(props) {
-  return <input className="ui-input" style={baseInput} {...props} />;
+export function Inp({ className = "", type, ...props }) {
+  return (
+    <input
+      type={type}
+      className={`ui-input${type === "date" ? " ui-input--date" : ""}${className ? ` ${className}` : ""}`}
+      style={baseInput}
+      {...props}
+    />
+  );
 }
 
 export function Sel({ children, ...props }) {
   return (
-    <select
-      className="ui-input"
-      style={{ ...baseInput, cursor: "pointer", appearance: "none", WebkitAppearance: "none" }}
-      {...props}
-    >
-      {children}
-    </select>
+    <div className="ui-select-wrap">
+      <select
+        className="ui-input ui-select"
+        style={{ ...baseInput, cursor: "pointer", appearance: "none", WebkitAppearance: "none", paddingRight: 36 }}
+        {...props}
+      >
+        {children}
+      </select>
+      <span className="ui-select-indicator" aria-hidden="true">▾</span>
+    </div>
   );
 }
 
@@ -184,7 +194,7 @@ export function SectionTabs({ items, value, onChange }) {
   );
 }
 
-export function OverflowMenu({ items = [], align = "right", label = "Actions" }) {
+export function OverflowMenu({ items = [], align = "right", label = "More" }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
 
@@ -215,7 +225,8 @@ export function OverflowMenu({ items = [], align = "right", label = "Actions" })
   return (
     <div ref={rootRef} className="overflow-menu">
       <button type="button" className="overflow-menu__trigger" onClick={() => setOpen((prev) => !prev)} aria-label={label}>
-        ⋯
+        <span>{label}</span>
+        <span aria-hidden="true">▾</span>
       </button>
       {open && (
         <div className={`overflow-menu__panel overflow-menu__panel--${align}`}>

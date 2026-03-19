@@ -77,6 +77,7 @@ function readErrorMessage(error, fallback) {
 
 export default function App() {
   const [page, setPage] = useState("beans");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [beans, setBeans] = useState([]);
   const [roastBeans, setRoastBeans] = useState([]);
   const [brews, setBrews] = useState([]);
@@ -100,6 +101,26 @@ export default function App() {
       document.head.removeChild(link);
     };
   }, []);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleEscape(event) {
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [mobileNavOpen]);
 
   const applyJournal = (journal) => {
     setBeans(journal.beans);
@@ -384,7 +405,10 @@ export default function App() {
                 key={item.id}
                 type="button"
                 className={`app-nav__button${page === item.id ? " is-active" : ""}`}
-                onClick={() => setPage(item.id)}
+                onClick={() => {
+                  setPage(item.id);
+                  setMobileNavOpen(false);
+                }}
               >
                 <span className="app-nav__label">
                   <span>{item.label}</span>
@@ -421,7 +445,19 @@ export default function App() {
             <div className="app-mobile-bar__meta">Roasti</div>
             <h1 className="app-mobile-bar__title">{currentPageMeta.label}</h1>
           </div>
-          <div className="app-mobile-bar__meta">
+          <button
+            type="button"
+            className="app-mobile-menu-button"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+          >
+            <span className="app-mobile-menu-button__bars" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+          </button>
+          <div className="app-mobile-bar__meta app-mobile-bar__summary">
             {activeBeans.length} beans · {brews.length} brews · {roasts.length} roasts
           </div>
         </div>
@@ -482,18 +518,52 @@ export default function App() {
         </main>
       </div>
 
-      <nav className="app-bottom-nav">
-        {navItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`app-bottom-nav__button${page === item.id ? " is-active" : ""}`}
-            onClick={() => setPage(item.id)}
-          >
-            <span>{item.shortLabel}</span>
-          </button>
-        ))}
-      </nav>
+      {mobileNavOpen && (
+        <div className="app-mobile-drawer">
+          <button type="button" className="app-mobile-drawer__scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation menu" />
+          <div className="app-mobile-drawer__panel">
+            <div className="app-mobile-drawer__header">
+              <div>
+                <div className="app-mobile-bar__meta">Navigation</div>
+                <div className="app-mobile-drawer__title">Roasti</div>
+              </div>
+              <button type="button" className="app-mobile-menu-button" onClick={() => setMobileNavOpen(false)}>
+                <span className="app-mobile-menu-button__close">Close</span>
+              </button>
+            </div>
+
+            <nav className="app-mobile-drawer__nav">
+              {navItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`app-nav__button${page === item.id ? " is-active" : ""}`}
+                  onClick={() => {
+                    setPage(item.id);
+                    setMobileNavOpen(false);
+                  }}
+                >
+                  <span className="app-nav__label">
+                    <span>{item.label}</span>
+                  </span>
+                  {item.count !== null && <span className="app-nav__count">{item.count}</span>}
+                </button>
+              ))}
+            </nav>
+
+            <div className="app-mobile-drawer__stats">
+              <div className="sidebar-note">
+                <div className="sidebar-note__label">Live Inventory</div>
+                <div className="sidebar-note__value">
+                  {activeBeans.length} brewable beans
+                  <br />
+                  {activeRoastBeans.length} roastable greens
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {modal?.type === "bean-form" && (
         <Modal title={modal.mode === "edit" ? "Edit Bean" : modal.mode === "repurchase" ? "Repurchase Bean" : "Add New Bean"} onClose={closeModal}>
