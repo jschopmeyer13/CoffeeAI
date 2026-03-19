@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { C, todayFn } from "./constants/coffee.js";
 import { clearStoredGeminiPasscode, setStoredGeminiPasscode, useGeminiAvailability } from "./lib/gemini.js";
 import { isArchived } from "./lib/inventory.js";
@@ -75,9 +75,12 @@ function readErrorMessage(error, fallback) {
   return error instanceof Error ? error.message : fallback;
 }
 
+const MOBILE_DRAWER_TRANSITION_MS = 180;
+
 export default function App() {
   const [page, setPage] = useState("beans");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileNavRendered, setMobileNavRendered] = useState(false);
   const [beans, setBeans] = useState([]);
   const [roastBeans, setRoastBeans] = useState([]);
   const [brews, setBrews] = useState([]);
@@ -90,6 +93,8 @@ export default function App() {
   const [geminiPasscode, setGeminiPasscode] = useState("");
   const [geminiAuthMessage, setGeminiAuthMessage] = useState("");
   const geminiAccess = useGeminiAvailability();
+  const mobileNavCloseTimerRef = useRef(0);
+  const mobileNavAnimationRef = useRef(0);
 
   useEffect(() => {
     const link = document.createElement("link");
@@ -110,7 +115,7 @@ export default function App() {
 
     function handleEscape(event) {
       if (event.key === "Escape") {
-        setMobileNavOpen(false);
+        closeMobileNav();
       }
     }
 
@@ -121,6 +126,28 @@ export default function App() {
       document.removeEventListener("keydown", handleEscape);
     };
   }, [mobileNavOpen]);
+
+  useEffect(() => () => {
+    window.clearTimeout(mobileNavCloseTimerRef.current);
+    window.cancelAnimationFrame(mobileNavAnimationRef.current);
+  }, []);
+
+  const openMobileNav = () => {
+    window.clearTimeout(mobileNavCloseTimerRef.current);
+    setMobileNavRendered(true);
+    mobileNavAnimationRef.current = window.requestAnimationFrame(() => {
+      setMobileNavOpen(true);
+    });
+  };
+
+  const closeMobileNav = () => {
+    window.cancelAnimationFrame(mobileNavAnimationRef.current);
+    setMobileNavOpen(false);
+    window.clearTimeout(mobileNavCloseTimerRef.current);
+    mobileNavCloseTimerRef.current = window.setTimeout(() => {
+      setMobileNavRendered(false);
+    }, MOBILE_DRAWER_TRANSITION_MS);
+  };
 
   const applyJournal = (journal) => {
     setBeans(journal.beans);
@@ -407,7 +434,7 @@ export default function App() {
                 className={`app-nav__button${page === item.id ? " is-active" : ""}`}
                 onClick={() => {
                   setPage(item.id);
-                  setMobileNavOpen(false);
+                  closeMobileNav();
                 }}
               >
                 <span className="app-nav__label">
@@ -448,7 +475,7 @@ export default function App() {
           <button
             type="button"
             className="app-mobile-menu-button"
-            onClick={() => setMobileNavOpen(true)}
+            onClick={openMobileNav}
             aria-label="Open navigation menu"
           >
             <span className="app-mobile-menu-button__bars" aria-hidden="true">
@@ -518,16 +545,16 @@ export default function App() {
         </main>
       </div>
 
-      {mobileNavOpen && (
-        <div className="app-mobile-drawer">
-          <button type="button" className="app-mobile-drawer__scrim" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation menu" />
+      {mobileNavRendered && (
+        <div className={`app-mobile-drawer${mobileNavOpen ? " is-open" : ""}`}>
+          <button type="button" className="app-mobile-drawer__scrim" onClick={closeMobileNav} aria-label="Close navigation menu" />
           <div className="app-mobile-drawer__panel">
             <div className="app-mobile-drawer__header">
               <div>
                 <div className="app-mobile-bar__meta">Navigation</div>
                 <div className="app-mobile-drawer__title">Roasti</div>
               </div>
-              <button type="button" className="app-mobile-menu-button" onClick={() => setMobileNavOpen(false)}>
+              <button type="button" className="app-mobile-menu-button" onClick={closeMobileNav}>
                 <span className="app-mobile-menu-button__close">Close</span>
               </button>
             </div>
@@ -540,7 +567,7 @@ export default function App() {
                   className={`app-nav__button${page === item.id ? " is-active" : ""}`}
                   onClick={() => {
                     setPage(item.id);
-                    setMobileNavOpen(false);
+                    closeMobileNav();
                   }}
                 >
                   <span className="app-nav__label">
