@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { PROCESSES, ROAST_LEVELS } from "../../constants/coffee.js";
 import { isArchived } from "../../lib/inventory.js";
-import { Badge, Btn, Empty, Header, OverflowMenu, Panel, Toolbar, Inp, Sel } from "../ui.jsx";
+import { Badge, Btn, Empty, Header, Modal, OverflowMenu, Panel, Toolbar, Inp, Sel } from "../ui.jsx";
 
 function readAverageRating(brews, beanId) {
   const ratings = brews.filter((brew) => brew.beanId === beanId && brew.rating > 0).map((brew) => brew.rating);
@@ -181,6 +181,7 @@ export default function BeansTab({
   onDelete,
 }) {
   const [expandedBeanIds, setExpandedBeanIds] = useState(() => new Set());
+  const [selectedBeanId, setSelectedBeanId] = useState("");
   const [search, setSearch] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [statusFilter, setStatusFilter] = useState("active");
@@ -222,6 +223,7 @@ export default function BeansTab({
 
   const activeBeans = filteredBeans.filter((bean) => !isArchived(bean));
   const archivedBeans = filteredBeans.filter((bean) => isArchived(bean));
+  const selectedBean = activeBeans.find((bean) => bean.id === selectedBeanId) || null;
 
   const toggleExpanded = (beanId) => {
     setExpandedBeanIds((prev) => {
@@ -304,137 +306,42 @@ export default function BeansTab({
                 <div className="bean-library-section-head__count">{activeBeans.length} showing</div>
               </div>
 
-              <div className="bean-gallery">
+              <div className="bean-gallery bean-gallery--tiles">
                 {activeBeans.map((bean) => {
-                  const expanded = expandedBeanIds.has(bean.id);
                   const rating = avgRatings[bean.id];
-                  const purchases = Array.isArray(bean.purchaseHistory) ? [...bean.purchaseHistory].reverse() : [];
-                  const hasLinks = Array.isArray(bean.links) && bean.links.length > 0;
-                  const hasBrews = (brewCount[bean.id] || 0) > 0;
-                  const canManage = !bean.homeRoast;
 
                   return (
-                    <article key={bean.id} className={`bean-card${expanded ? " is-expanded" : ""}`}>
-                      <div className="bean-card__image-wrap">
+                    <button
+                      key={bean.id}
+                      type="button"
+                      className="bean-tile"
+                      onClick={() => setSelectedBeanId(bean.id)}
+                    >
+                      <div className="bean-tile__media">
                         {bean.imageDataUrl ? (
-                          <img className="bean-card__image" src={bean.imageDataUrl} alt={bean.name} />
+                          <img className="bean-tile__image" src={bean.imageDataUrl} alt={bean.name} />
                         ) : (
-                          <div className="bean-card__image bean-card__image--placeholder" aria-hidden="true">
+                          <div className="bean-tile__image bean-tile__image--placeholder" aria-hidden="true">
                             <span>{(bean.name || "B").slice(0, 1)}</span>
                           </div>
                         )}
+                        <div className="bean-tile__shade" />
+                      </div>
 
-                        <div className="bean-card__badges">
+                      <div className="bean-tile__body">
+                        <div className="bean-tile__badges">
                           <Badge label={bean.roastLevel || "Coffee"} color="var(--accent)" />
                           {bean.homeRoast && <Badge label="Home Roast" color="var(--success)" />}
                         </div>
+                        <div className="bean-tile__title">{bean.name}</div>
+                        <div className="bean-tile__sub">{bean.origin || bean.roaster || "Ready to brew"}</div>
+                        <div className="bean-tile__stats">
+                          <span>{brewCount[bean.id] || 0} brews</span>
+                          {rating && <span>{rating}★ avg</span>}
+                          {bean.weight && <span>{bean.weight}g</span>}
+                        </div>
                       </div>
-
-                      <div className="bean-card__body">
-                        <div className="bean-card__top">
-                          <div style={{ minWidth: 0 }}>
-                            <h3 className="bean-card__title">{bean.name}</h3>
-                            <div className="bean-card__sub">
-                              {bean.roaster || "Unknown roaster"}
-                              {bean.purchaseDate ? ` · ${bean.purchaseDate}` : ""}
-                            </div>
-                          </div>
-                          {canManage ? (
-                            <OverflowMenu
-                              items={[
-                                { label: "Edit Bean", onClick: () => onEdit(bean) },
-                                { label: "Archive Bean", onClick: () => onArchive(bean) },
-                                {
-                                  label: hasBrews ? "Delete Unavailable" : "Delete Bean",
-                                  onClick: () => onDelete(bean),
-                                  disabled: hasBrews,
-                                  danger: !hasBrews,
-                                },
-                              ]}
-                            />
-                          ) : (
-                            <Badge label="Managed from Roasts" color="var(--muted)" subtle />
-                          )}
-                        </div>
-
-                        <div className="bean-card__meta">
-                          {bean.origin && <Badge label={bean.origin} color="var(--espresso)" subtle />}
-                          {bean.process && <Badge label={bean.process} color="var(--muted)" subtle />}
-                          {bean.variety && <Badge label={bean.variety} color="var(--success)" subtle />}
-                        </div>
-
-                        <p className="bean-card__notes">
-                          {bean.notes
-                            ? `${bean.notes.slice(0, 110)}${bean.notes.length > 110 ? "..." : ""}`
-                            : "No tasting notes saved yet."}
-                        </p>
-
-                        <div className="bean-card__footer">
-                          <div className="bean-card__stats">
-                            <span>{brewCount[bean.id] || 0} brews</span>
-                            {rating && <span>{rating}★ avg</span>}
-                            {bean.weight && <span>{bean.weight}g left</span>}
-                          </div>
-                          <Btn variant="ghost" onClick={() => toggleExpanded(bean.id)}>
-                            {expanded ? "Hide Details" : "Details"}
-                          </Btn>
-                        </div>
-
-                        {expanded && (
-                          <div className="bean-card__details">
-                            {bean.notes && (
-                              <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7 }}>
-                                {bean.notes}
-                              </div>
-                            )}
-
-                            <div className="bean-card__detail-grid">
-                              <div className="bean-card__detail">
-                                <span>Lifecycle</span>
-                                <strong>{bean.updatedAt ? `Updated ${bean.updatedAt}` : "Ready to brew"}</strong>
-                              </div>
-                              {bean.purchaseDate && (
-                                <div className="bean-card__detail">
-                                  <span>Last purchase</span>
-                                  <strong>{bean.purchaseDate}</strong>
-                                </div>
-                              )}
-                              {bean.weight && (
-                                <div className="bean-card__detail">
-                                  <span>Current weight</span>
-                                  <strong>{bean.weight}g</strong>
-                                </div>
-                              )}
-                            </div>
-
-                            {purchases.length > 0 && (
-                              <div>
-                                <div className="panel__title" style={{ marginBottom: 10 }}>Purchase History</div>
-                                <div className="mini-history">
-                                  {purchases.slice(0, 4).map((purchase) => (
-                                    <div key={purchase.id} className="mini-history__row">
-                                      <span>{purchase.date || "Undated purchase"}</span>
-                                      <span>{purchase.weight ? `${purchase.weight}g` : "Weight not set"}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {hasLinks && (
-                              <div style={{ display: "grid", gap: 8 }}>
-                                <div className="panel__title" style={{ marginBottom: 0 }}>Saved Links</div>
-                                {bean.links.map((link) => (
-                                  <a key={link} href={link} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", wordBreak: "break-word", fontSize: 13 }}>
-                                    {link}
-                                  </a>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </article>
+                    </button>
                   );
                 })}
               </div>
@@ -488,6 +395,110 @@ export default function BeansTab({
           )}
         </div>
       )}
+
+      {selectedBean && (() => {
+        const rating = avgRatings[selectedBean.id];
+        const purchases = Array.isArray(selectedBean.purchaseHistory) ? [...selectedBean.purchaseHistory].reverse() : [];
+        const hasLinks = Array.isArray(selectedBean.links) && selectedBean.links.length > 0;
+        const hasBrews = (brewCount[selectedBean.id] || 0) > 0;
+        const canManage = !selectedBean.homeRoast;
+
+        return (
+          <Modal title={selectedBean.name} onClose={() => setSelectedBeanId("")} maxWidth={760}>
+            <div style={{ display: "grid", gap: 16 }}>
+              <div className="bean-modal-card">
+                <div className="bean-modal-card__media">
+                  {selectedBean.imageDataUrl ? (
+                    <img src={selectedBean.imageDataUrl} alt={selectedBean.name} />
+                  ) : (
+                    <div className="bean-tile__image bean-tile__image--placeholder" aria-hidden="true">
+                      <span>{(selectedBean.name || "B").slice(0, 1)}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bean-modal-card__body">
+                  <div className="bean-card__meta">
+                    <Badge label={selectedBean.roastLevel || "Coffee"} color="var(--accent)" />
+                    {selectedBean.origin && <Badge label={selectedBean.origin} color="var(--espresso)" subtle />}
+                    {selectedBean.process && <Badge label={selectedBean.process} color="var(--muted)" subtle />}
+                    {selectedBean.variety && <Badge label={selectedBean.variety} color="var(--success)" subtle />}
+                    {selectedBean.homeRoast && <Badge label="Home Roast" color="var(--success)" />}
+                  </div>
+
+                  <div className="bean-card__detail-grid">
+                    <div className="bean-card__detail">
+                      <span>Brews logged</span>
+                      <strong>{brewCount[selectedBean.id] || 0}</strong>
+                    </div>
+                    {rating && (
+                      <div className="bean-card__detail">
+                        <span>Average rating</span>
+                        <strong>{rating}★</strong>
+                      </div>
+                    )}
+                    {selectedBean.weight && (
+                      <div className="bean-card__detail">
+                        <span>Current weight</span>
+                        <strong>{selectedBean.weight}g</strong>
+                      </div>
+                    )}
+                    {selectedBean.purchaseDate && (
+                      <div className="bean-card__detail">
+                        <span>Last purchase</span>
+                        <strong>{selectedBean.purchaseDate}</strong>
+                      </div>
+                    )}
+                  </div>
+
+                  {selectedBean.notes && (
+                    <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7 }}>
+                      {selectedBean.notes}
+                    </div>
+                  )}
+
+                  {purchases.length > 0 && (
+                    <div>
+                      <div className="panel__title" style={{ marginBottom: 10 }}>Purchase History</div>
+                      <div className="mini-history">
+                        {purchases.slice(0, 4).map((purchase) => (
+                          <div key={purchase.id} className="mini-history__row">
+                            <span>{purchase.date || "Undated purchase"}</span>
+                            <span>{purchase.weight ? `${purchase.weight}g` : "Weight not set"}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {hasLinks && (
+                    <div style={{ display: "grid", gap: 8 }}>
+                      <div className="panel__title" style={{ marginBottom: 0 }}>Saved Links</div>
+                      {selectedBean.links.map((link) => (
+                        <a key={link} href={link} target="_blank" rel="noreferrer" style={{ color: "var(--accent)", wordBreak: "break-word", fontSize: 13 }}>
+                          {link}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+
+                  {canManage ? (
+                    <div className="mobile-form-actions" style={{ justifyContent: "space-between" }}>
+                      <Btn variant="ghost" onClick={() => onEdit(selectedBean)}>Edit Bean</Btn>
+                      <Btn variant="ghost" onClick={() => onArchive(selectedBean)}>Archive Bean</Btn>
+                      <Btn variant={hasBrews ? "ghost" : "danger"} disabled={hasBrews} onClick={() => onDelete(selectedBean)}>
+                        {hasBrews ? "Delete Unavailable" : "Delete Bean"}
+                      </Btn>
+                    </div>
+                  ) : (
+                    <Badge label="Managed from Roasts" color="var(--muted)" subtle />
+                  )}
+                </div>
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
     </div>
   );
 }
