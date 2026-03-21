@@ -388,12 +388,12 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
             </div>
             {nextPlannedStep?.description && <div style={{ fontSize: 12, color: "#5c3317", marginTop: 6 }}>{nextPlannedStep.description}</div>}
           </div>
-          <div style={{ padding: 14, borderRadius: 10, background: "#fffdf7", border: "1px solid rgba(139, 108, 74, 0.18)" }}>
+          {/* <div style={{ padding: 14, borderRadius: 10, background: "#fffdf7", border: "1px solid rgba(139, 108, 74, 0.18)" }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8b6c4a", marginBottom: 5 }}>Development</div>
             <div style={{ fontSize: 24, fontWeight: 700, color: "#1b0e06" }}>
               {firstCrackAtSeconds === null ? "--:--" : formatClock(liveDevelopmentSeconds)}
             </div>
-          </div>
+          </div> */}
         </div>
 
         <div className="roast-stage-timeline">
