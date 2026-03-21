@@ -220,9 +220,6 @@ export default function BeansTab({
     return sortBeans(next, sortValue, brewCount, avgRatings);
   }, [avgRatings, beans, brewCount, processFilter, roastLevelFilter, search, sortValue, statusFilter]);
 
-  const activeCount = beans.filter((bean) => !isArchived(bean) && !bean.homeRoast).length;
-  const archivedCount = beans.filter((bean) => isArchived(bean)).length;
-  const homeRoastCount = beans.filter((bean) => bean.homeRoast).length;
   const activeBeans = filteredBeans.filter((bean) => !isArchived(bean));
   const archivedBeans = filteredBeans.filter((bean) => isArchived(bean));
 
@@ -248,28 +245,6 @@ export default function BeansTab({
         sub="See what is ready to brew first. The active shelf is visual and simple, with older coffees tucked below."
         action={<Btn onClick={onAdd}>Log Bean</Btn>}
       />
-
-      {/* <section className="bean-library-hero">
-        <div>
-          <div className="bean-library-hero__eyebrow">Available now</div>
-          <h3 className="bean-library-hero__title">{activeCount} active beans on the shelf</h3>
-          <p className="bean-library-hero__sub">
-            {homeRoastCount > 0
-              ? `${homeRoastCount} home roast${homeRoastCount === 1 ? "" : "s"} ready to brew too.`
-              : "Use search and filters only when you need them."}
-          </p>
-        </div>
-        <div className="bean-library-hero__stats">
-          <div className="bean-library-hero__stat">
-            <span>Archived</span>
-            <strong>{archivedCount}</strong>
-          </div>
-          <div className="bean-library-hero__stat">
-            <span>Home roasts</span>
-            <strong>{homeRoastCount}</strong>
-          </div>
-        </div>
-      </section> */}
 
       <div className="search-shell">
         <div className="search-shell__top">

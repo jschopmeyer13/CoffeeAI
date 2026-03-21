@@ -352,12 +352,12 @@ export default function RoastsTab({
         action={activeRoastBeanCount > 0 ? <Btn onClick={onActiveRoast}>Start Roast</Btn> : <Btn onClick={onAddBean}>Add Green Bean</Btn>}
       />
 
-      <div className="metric-grid">
+      {/* <div className="metric-grid">
         <MetricCard label="Active Green Beans" value={activeGreenBeans} detail="What is ready for the next roast." />
         <MetricCard label="Archived Green Beans" value={archivedGreenBeans} detail="Older bags kept out of the active queue." />
         <MetricCard label="Saved Profiles" value={roastProfiles.length} detail="Repeatable roast plans, easy to scan." />
         <MetricCard label="Completed Roasts" value={roasts.length} detail="Each batch stays connected to your brew side." tone="warm" />
-      </div>
+      </div> */}
 
       <SectionTabs items={sectionButtons} value={activeSection} onChange={setActiveSection} />
 

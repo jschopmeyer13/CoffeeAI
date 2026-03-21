@@ -350,6 +350,27 @@ export default function App() {
   ];
 
   const currentPageMeta = navItems.find((item) => item.id === page) || navItems[0];
+  const pageOverviewStats = {
+    beans: [
+      { label: "Active beans", value: activeBeans.length },
+      { label: "Green beans", value: activeRoastBeans.length },
+      { label: "Archived beans", value: beans.filter((bean) => isArchived(bean)).length },
+    ],
+    brews: [
+      { label: "Brews completed", value: brews.length },
+      { label: "Saved recipes", value: brewProfiles.length },
+    ],
+    roasts: [
+      { label: "Active green beans", value: activeRoastBeans.length },
+      { label: "Saved profiles", value: roastProfiles.length },
+      { label: "Completed roasts", value: roasts.length },
+    ],
+    chat: [
+      { label: "Beans tracked", value: beans.length },
+      { label: "Brews logged", value: brews.length },
+      { label: "Roasts logged", value: roasts.length },
+    ],
+  }[page] || [];
 
   if (!ready) {
     return (
@@ -410,18 +431,12 @@ export default function App() {
               <p className="app-overview__sub">{currentPageMeta.intro}</p>
             </div>
             <div className="app-overview__stats" aria-label="Journal summary">
-              <div className="app-overview__stat">
-                <span className="app-overview__stat-label">Active beans</span>
-                <strong>{activeBeans.length}</strong>
-              </div>
-              <div className="app-overview__stat">
-                <span className="app-overview__stat-label">Green beans</span>
-                <strong>{activeRoastBeans.length}</strong>
-              </div>
-              <div className="app-overview__stat">
-                <span className="app-overview__stat-label">Brews logged</span>
-                <strong>{brews.length}</strong>
-              </div>
+              {pageOverviewStats.map((stat) => (
+                <div key={stat.label} className="app-overview__stat">
+                  <span className="app-overview__stat-label">{stat.label}</span>
+                  <strong>{stat.value}</strong>
+                </div>
+              ))}
             </div>
           </section>
 

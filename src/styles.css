@@ -277,7 +277,7 @@ code {
 
 .app-overview__stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(116px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
   gap: 10px;
   min-width: min(100%, 390px);
 }
@@ -1466,7 +1466,7 @@ code {
   }
 
   .app-overview__stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
     min-width: 0;
   }
 

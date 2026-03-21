@@ -114,20 +114,14 @@ export default function BrewsTab({
         sub="Recipes, live brews, and recent cups in one quieter workspace."
       />
 
-      <div className="metric-grid">
+      {/* <div className="metric-grid">
         <MetricCard label="Saved Recipes" value={brewProfiles.length} detail="Keep your go-to recipes close." />
         <MetricCard label="Logged Brews" value={brews.length} detail="A searchable record of your cups." />
         <MetricCard label="Avg Rating" value={avgRating} detail="A simple signal for how things are tasting." />
         <MetricCard label="Espresso Sessions" value={espressoBrews} detail={`${uniqueMethods} methods logged overall.`} tone="warm" />
-      </div>
+      </div> */}
 
       <div className="action-grid" style={{ marginBottom: 18 }}>
-        <ActionCard
-          title="Saved Brew Recipes"
-          sub="Store the brews you trust so sleepy mornings need fewer decisions."
-          buttonLabel="Create Recipe"
-          onClick={onCreateRecipe}
-        />
         <ActionCard
           title="Active Brew"
           sub="Start a fresh cup, load a recipe if you want, and save only what mattered."
@@ -137,6 +131,14 @@ export default function BrewsTab({
         />
       </div>
 
+
+        <ActionCard
+          title="Saved Brew Recipes"
+          sub="Store the brews you trust so sleepy mornings need fewer decisions."
+          buttonLabel="Create Recipe"
+          onClick={onCreateRecipe}
+        />
+        
       <Panel title="Saved Brew Recipes" sub="Compact recipe rows keep reusable brew guidance easy to scan.">
         <div className="search-shell">
           <div className="search-shell__top">
