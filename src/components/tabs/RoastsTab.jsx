@@ -276,11 +276,14 @@ export default function RoastsTab({
 }) {
   const [activeSection, setActiveSection] = useState("overview");
   const [beanSearch, setBeanSearch] = useState("");
+  const [showBeanFilters, setShowBeanFilters] = useState(false);
   const [beanStatusFilter, setBeanStatusFilter] = useState("active");
   const [beanSort, setBeanSort] = useState("recent");
   const [profileSearch, setProfileSearch] = useState("");
+  const [showProfileFilters, setShowProfileFilters] = useState(false);
   const [profileSort, setProfileSort] = useState("recent");
   const [roastSearch, setRoastSearch] = useState("");
+  const [showRoastFilters, setShowRoastFilters] = useState(false);
   const [roastLevelFilter, setRoastLevelFilter] = useState("all");
   const [roastSort, setRoastSort] = useState("recent");
   const [expandedBeanIds, setExpandedBeanIds] = useState({});
@@ -329,6 +332,9 @@ export default function RoastsTab({
 
   const activeGreenBeans = roastBeans.filter((bean) => !isArchived(bean)).length;
   const archivedGreenBeans = roastBeans.filter((bean) => isArchived(bean)).length;
+  const beanFiltersActive = beanStatusFilter !== "active" || beanSort !== "recent";
+  const profileFiltersActive = profileSort !== "recent";
+  const roastFiltersActive = roastLevelFilter !== "all" || roastSort !== "recent";
 
   const sectionButtons = [
     { id: "overview", label: `Overview (${roasts.length})` },
@@ -342,15 +348,15 @@ export default function RoastsTab({
       <Header
         eyebrow="Roasting"
         title="Roast Workspace"
-        sub="Run active roasts with less friction, keep green coffee organized, and make saved profiles and roast history much easier to browse."
-        action={activeRoastBeanCount > 0 ? <Btn onClick={onActiveRoast}>+ Start Roast</Btn> : <Btn onClick={onAddBean}>+ Add Green Bean</Btn>}
+        sub="Green coffee, roast plans, and recent batches arranged so you can scan them fast."
+        action={activeRoastBeanCount > 0 ? <Btn onClick={onActiveRoast}>Start Roast</Btn> : <Btn onClick={onAddBean}>Add Green Bean</Btn>}
       />
 
       <div className="metric-grid">
-        <MetricCard label="Active Green Beans" value={activeGreenBeans} detail="Only active beans are offered in default roast selectors." />
-        <MetricCard label="Archived Green Beans" value={archivedGreenBeans} detail="Keep older bags searchable without cluttering the active roasting queue." />
-        <MetricCard label="Saved Profiles" value={roastProfiles.length} detail="Compact profiles keep reusable schedules easy to skim and compare." />
-        <MetricCard label="Completed Roasts" value={roasts.length} detail="Each roast still generates a home-roasted bean for the brew side." tone="warm" />
+        <MetricCard label="Active Green Beans" value={activeGreenBeans} detail="What is ready for the next roast." />
+        <MetricCard label="Archived Green Beans" value={archivedGreenBeans} detail="Older bags kept out of the active queue." />
+        <MetricCard label="Saved Profiles" value={roastProfiles.length} detail="Repeatable roast plans, easy to scan." />
+        <MetricCard label="Completed Roasts" value={roasts.length} detail="Each batch stays connected to your brew side." tone="warm" />
       </div>
 
       <SectionTabs items={sectionButtons} value={activeSection} onChange={setActiveSection} />
@@ -360,20 +366,20 @@ export default function RoastsTab({
           <div className="action-grid">
             <ActionCard
               title="Green Bean Library"
-              sub="Store green coffee, archive finished bags, and repurchase favorites without creating duplicate clutter."
-              buttonLabel="+ Add Green Bean"
+              sub="Keep green coffee tidy and bring favorites back without extra clutter."
+              buttonLabel="Add Green Bean"
               onClick={onAddBean}
             />
             <ActionCard
               title="Roast Profiles"
-              sub="Keep your reusable profile steps tidy, editable, copyable, and safe to remove when they go stale."
-              buttonLabel="+ Create Profile"
+              sub="Save the roast paths you trust and adjust them over time."
+              buttonLabel="Create Profile"
               onClick={onCreateProfile}
             />
             <ActionCard
               title="Active Roast"
-              sub="Load a saved bean and optional profile, track first crack live, then save the completed roast back into history."
-              buttonLabel="+ Start Roast"
+              sub="Run the next batch with fewer taps and save the useful details."
+              buttonLabel="Start Roast"
               onClick={onActiveRoast}
               disabled={activeRoastBeanCount === 0}
             />
@@ -444,18 +450,28 @@ export default function RoastsTab({
 
       {activeSection === "beans" && (
         <Panel title="Green Bean Library" sub="Archive and repurchase keep your roastable inventory accurate without losing context." action={<Btn onClick={onAddBean}>+ Add Green Bean</Btn>}>
-          <Toolbar>
-            <Inp value={beanSearch} onChange={(event) => setBeanSearch(event.target.value)} placeholder="Search bean, origin, process, or notes" />
-            <Sel value={beanStatusFilter} onChange={(event) => setBeanStatusFilter(event.target.value)}>
-              <option value="active">Active</option>
-              <option value="archived">Archived</option>
-              <option value="all">All statuses</option>
-            </Sel>
-            <Sel value={beanSort} onChange={(event) => setBeanSort(event.target.value)}>
-              <option value="recent">Sort: Recently Updated</option>
-              <option value="name">Sort: Name</option>
-            </Sel>
-          </Toolbar>
+          <div className="search-shell">
+            <div className="search-shell__top">
+              <Inp value={beanSearch} onChange={(event) => setBeanSearch(event.target.value)} placeholder="Search bean, origin, process, or notes" />
+              <Btn variant="ghost" onClick={() => setShowBeanFilters((prev) => !prev)} className="search-shell__toggle">
+                {showBeanFilters ? "Hide Filters" : beanFiltersActive ? "Filters On" : "More Filters"}
+              </Btn>
+            </div>
+
+            {showBeanFilters && (
+              <Toolbar className="search-shell__filters">
+                <Sel value={beanStatusFilter} onChange={(event) => setBeanStatusFilter(event.target.value)}>
+                  <option value="active">Active</option>
+                  <option value="archived">Archived</option>
+                  <option value="all">All statuses</option>
+                </Sel>
+                <Sel value={beanSort} onChange={(event) => setBeanSort(event.target.value)}>
+                  <option value="recent">Sort: Recently Updated</option>
+                  <option value="name">Sort: Name</option>
+                </Sel>
+              </Toolbar>
+            )}
+          </div>
 
           {visibleBeans.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted }}>No green beans match those filters.</div>
@@ -481,14 +497,24 @@ export default function RoastsTab({
 
       {activeSection === "profiles" && (
         <Panel title="Roast Profiles" sub="Profiles stay compact first, then expand only when you need the full schedule." action={<Btn onClick={onCreateProfile}>+ Create Profile</Btn>}>
-          <Toolbar>
-            <Inp value={profileSearch} onChange={(event) => setProfileSearch(event.target.value)} placeholder="Search profile, level, or notes" />
-            <Sel value={profileSort} onChange={(event) => setProfileSort(event.target.value)}>
-              <option value="recent">Sort: Recently Updated</option>
-              <option value="name">Sort: Name</option>
-              <option value="steps">Sort: Most Steps</option>
-            </Sel>
-          </Toolbar>
+          <div className="search-shell">
+            <div className="search-shell__top">
+              <Inp value={profileSearch} onChange={(event) => setProfileSearch(event.target.value)} placeholder="Search profile, level, or notes" />
+              <Btn variant="ghost" onClick={() => setShowProfileFilters((prev) => !prev)} className="search-shell__toggle">
+                {showProfileFilters ? "Hide Filters" : profileFiltersActive ? "Filters On" : "More Filters"}
+              </Btn>
+            </div>
+
+            {showProfileFilters && (
+              <Toolbar className="search-shell__filters">
+                <Sel value={profileSort} onChange={(event) => setProfileSort(event.target.value)}>
+                  <option value="recent">Sort: Recently Updated</option>
+                  <option value="name">Sort: Name</option>
+                  <option value="steps">Sort: Most Steps</option>
+                </Sel>
+              </Toolbar>
+            )}
+          </div>
 
           {visibleProfiles.length === 0 ? (
             <div style={{ fontSize: 13, color: C.muted }}>No roast profiles match those filters.</div>
@@ -512,20 +538,30 @@ export default function RoastsTab({
 
       {activeSection === "history" && (
         <Panel title="Completed Roasts" sub="Search the roast history by bean name, profile, or roast level." action={activeRoastBeanCount > 0 ? <Btn onClick={onActiveRoast}>+ Start Roast</Btn> : null}>
-          <Toolbar>
-            <Inp value={roastSearch} onChange={(event) => setRoastSearch(event.target.value)} placeholder="Search bean, origin, profile, or roast notes" />
-            <Sel value={roastLevelFilter} onChange={(event) => setRoastLevelFilter(event.target.value)}>
-              <option value="all">All roast levels</option>
-              {ROAST_LEVELS.map((level) => (
-                <option key={level} value={level}>{level}</option>
-              ))}
-            </Sel>
-            <Sel value={roastSort} onChange={(event) => setRoastSort(event.target.value)}>
-              <option value="recent">Sort: Recent</option>
-              <option value="bean">Sort: Bean</option>
-              <option value="level">Sort: Roast Level</option>
-            </Sel>
-          </Toolbar>
+          <div className="search-shell">
+            <div className="search-shell__top">
+              <Inp value={roastSearch} onChange={(event) => setRoastSearch(event.target.value)} placeholder="Search bean, origin, profile, or roast notes" />
+              <Btn variant="ghost" onClick={() => setShowRoastFilters((prev) => !prev)} className="search-shell__toggle">
+                {showRoastFilters ? "Hide Filters" : roastFiltersActive ? "Filters On" : "More Filters"}
+              </Btn>
+            </div>
+
+            {showRoastFilters && (
+              <Toolbar className="search-shell__filters">
+                <Sel value={roastLevelFilter} onChange={(event) => setRoastLevelFilter(event.target.value)}>
+                  <option value="all">All roast levels</option>
+                  {ROAST_LEVELS.map((level) => (
+                    <option key={level} value={level}>{level}</option>
+                  ))}
+                </Sel>
+                <Sel value={roastSort} onChange={(event) => setRoastSort(event.target.value)}>
+                  <option value="recent">Sort: Recent</option>
+                  <option value="bean">Sort: Bean</option>
+                  <option value="level">Sort: Roast Level</option>
+                </Sel>
+              </Toolbar>
+            )}
+          </div>
 
           {visibleRoasts.length === 0 ? (
             <Empty

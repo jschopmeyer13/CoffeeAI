@@ -59,8 +59,10 @@ export default function BrewsTab({
   onActiveBrew,
 }) {
   const [recipeSearch, setRecipeSearch] = useState("");
+  const [showRecipeFilters, setShowRecipeFilters] = useState(false);
   const [recipeSort, setRecipeSort] = useState("recent");
   const [logSearch, setLogSearch] = useState("");
+  const [showLogFilters, setShowLogFilters] = useState(false);
   const [methodFilter, setMethodFilter] = useState("all");
   const [logSort, setLogSort] = useState("recent");
 
@@ -101,47 +103,59 @@ export default function BrewsTab({
     ? (brews.filter((brew) => brew.rating > 0).reduce((total, brew) => total + brew.rating, 0) / brews.filter((brew) => brew.rating > 0).length).toFixed(1)
     : "—";
   const uniqueMethods = new Set(brews.map((brew) => brew.method).filter(Boolean)).size;
+  const recipeFiltersActive = recipeSort !== "recent";
+  const logFiltersActive = methodFilter !== "all" || logSort !== "recent";
 
   return (
     <div>
       <Header
         eyebrow="Brewing"
         title="Brew Journal"
-        sub="Keep recipes reusable, make live brew sessions less clunky, and scan your history quickly when you want to dial in a coffee."
+        sub="Recipes, live brews, and recent cups in one quieter workspace."
       />
 
       <div className="metric-grid">
-        <MetricCard label="Saved Recipes" value={brewProfiles.length} detail="Reusable recipes stay editable without touching past brew history." />
-        <MetricCard label="Logged Brews" value={brews.length} detail="Every session stays searchable by bean, method, and notes." />
-        <MetricCard label="Avg Rating" value={avgRating} detail="Calculated from rated non-espresso brew logs." />
-        <MetricCard label="Espresso Sessions" value={espressoBrews} detail={`${uniqueMethods} brewing methods recorded overall.`} tone="warm" />
+        <MetricCard label="Saved Recipes" value={brewProfiles.length} detail="Keep your go-to recipes close." />
+        <MetricCard label="Logged Brews" value={brews.length} detail="A searchable record of your cups." />
+        <MetricCard label="Avg Rating" value={avgRating} detail="A simple signal for how things are tasting." />
+        <MetricCard label="Espresso Sessions" value={espressoBrews} detail={`${uniqueMethods} methods logged overall.`} tone="warm" />
       </div>
 
       <div className="action-grid" style={{ marginBottom: 18 }}>
         <ActionCard
           title="Saved Brew Recipes"
-          sub="Create a reusable recipe, keep it tuned over time, and delete outdated versions when you no longer need them."
-          buttonLabel="+ Create Recipe"
+          sub="Store the brews you trust so sleepy mornings need fewer decisions."
+          buttonLabel="Create Recipe"
           onClick={onCreateRecipe}
         />
         <ActionCard
           title="Active Brew"
-          sub="Pick a bean, load a recipe when helpful, and save the actual session without losing your reusable base recipe."
-          buttonLabel="+ Start Brew"
+          sub="Start a fresh cup, load a recipe if you want, and save only what mattered."
+          buttonLabel="Start Brew"
           onClick={onActiveBrew}
           disabled={brewableBeanCount === 0}
         />
       </div>
 
       <Panel title="Saved Brew Recipes" sub="Compact recipe rows keep reusable brew guidance easy to scan.">
-        <Toolbar>
-          <Inp value={recipeSearch} onChange={(event) => setRecipeSearch(event.target.value)} placeholder="Search recipe name, method, or notes" />
-          <Sel value={recipeSort} onChange={(event) => setRecipeSort(event.target.value)}>
-            <option value="recent">Sort: Recently Updated</option>
-            <option value="name">Sort: Name</option>
-            <option value="method">Sort: Method</option>
-          </Sel>
-        </Toolbar>
+        <div className="search-shell">
+          <div className="search-shell__top">
+            <Inp value={recipeSearch} onChange={(event) => setRecipeSearch(event.target.value)} placeholder="Search recipe name, method, or notes" />
+            <Btn variant="ghost" onClick={() => setShowRecipeFilters((prev) => !prev)} className="search-shell__toggle">
+              {showRecipeFilters ? "Hide Filters" : recipeFiltersActive ? "Filters On" : "More Filters"}
+            </Btn>
+          </div>
+
+          {showRecipeFilters && (
+            <Toolbar className="search-shell__filters">
+              <Sel value={recipeSort} onChange={(event) => setRecipeSort(event.target.value)}>
+                <option value="recent">Sort: Recently Updated</option>
+                <option value="name">Sort: Name</option>
+                <option value="method">Sort: Method</option>
+              </Sel>
+            </Toolbar>
+          )}
+        </div>
 
         {visibleProfiles.length === 0 ? (
           <div style={{ fontSize: 13, color: C.muted }}>No saved recipes match those filters yet.</div>
@@ -198,20 +212,30 @@ export default function BrewsTab({
         </Panel>
       ) : (
         <Panel title="Brew History" sub="Search the log by bean, recipe, method, or tasting notes.">
-          <Toolbar>
-            <Inp value={logSearch} onChange={(event) => setLogSearch(event.target.value)} placeholder="Search bean, method, recipe, or tasting notes" />
-            <Sel value={methodFilter} onChange={(event) => setMethodFilter(event.target.value)}>
-              <option value="all">All methods</option>
-              {Array.from(new Set(brews.map((brew) => brew.method).filter(Boolean))).sort().map((method) => (
-                <option key={method} value={method}>{method}</option>
-              ))}
-            </Sel>
-            <Sel value={logSort} onChange={(event) => setLogSort(event.target.value)}>
-              <option value="recent">Sort: Recent</option>
-              <option value="rating">Sort: Rating</option>
-              <option value="bean">Sort: Bean</option>
-            </Sel>
-          </Toolbar>
+          <div className="search-shell">
+            <div className="search-shell__top">
+              <Inp value={logSearch} onChange={(event) => setLogSearch(event.target.value)} placeholder="Search bean, method, recipe, or tasting notes" />
+              <Btn variant="ghost" onClick={() => setShowLogFilters((prev) => !prev)} className="search-shell__toggle">
+                {showLogFilters ? "Hide Filters" : logFiltersActive ? "Filters On" : "More Filters"}
+              </Btn>
+            </div>
+
+            {showLogFilters && (
+              <Toolbar className="search-shell__filters">
+                <Sel value={methodFilter} onChange={(event) => setMethodFilter(event.target.value)}>
+                  <option value="all">All methods</option>
+                  {Array.from(new Set(brews.map((brew) => brew.method).filter(Boolean))).sort().map((method) => (
+                    <option key={method} value={method}>{method}</option>
+                  ))}
+                </Sel>
+                <Sel value={logSort} onChange={(event) => setLogSort(event.target.value)}>
+                  <option value="recent">Sort: Recent</option>
+                  <option value="rating">Sort: Rating</option>
+                  <option value="bean">Sort: Bean</option>
+                </Sel>
+              </Toolbar>
+            )}
+          </div>
 
           <div className="collection-list">
             {visibleBrews.map((brew) => {

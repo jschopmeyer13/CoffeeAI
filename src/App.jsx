@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { C, todayFn } from "./constants/coffee.js";
 import { clearStoredGeminiPasscode, setStoredGeminiPasscode, useGeminiAvailability } from "./lib/gemini.js";
 import { isArchived } from "./lib/inventory.js";
@@ -75,12 +75,8 @@ function readErrorMessage(error, fallback) {
   return error instanceof Error ? error.message : fallback;
 }
 
-const MOBILE_DRAWER_TRANSITION_MS = 180;
-
 export default function App() {
   const [page, setPage] = useState("beans");
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [mobileNavRendered, setMobileNavRendered] = useState(false);
   const [beans, setBeans] = useState([]);
   const [roastBeans, setRoastBeans] = useState([]);
   const [brews, setBrews] = useState([]);
@@ -93,61 +89,17 @@ export default function App() {
   const [geminiPasscode, setGeminiPasscode] = useState("");
   const [geminiAuthMessage, setGeminiAuthMessage] = useState("");
   const geminiAccess = useGeminiAvailability();
-  const mobileNavCloseTimerRef = useRef(0);
-  const mobileNavAnimationRef = useRef(0);
 
   useEffect(() => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Playfair+Display:wght@400;600;700&display=swap";
+    link.href = "https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap";
     document.head.appendChild(link);
 
     return () => {
       document.head.removeChild(link);
     };
   }, []);
-
-  useEffect(() => {
-    if (!mobileNavOpen) return undefined;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function handleEscape(event) {
-      if (event.key === "Escape") {
-        closeMobileNav();
-      }
-    }
-
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [mobileNavOpen]);
-
-  useEffect(() => () => {
-    window.clearTimeout(mobileNavCloseTimerRef.current);
-    window.cancelAnimationFrame(mobileNavAnimationRef.current);
-  }, []);
-
-  const openMobileNav = () => {
-    window.clearTimeout(mobileNavCloseTimerRef.current);
-    setMobileNavRendered(true);
-    mobileNavAnimationRef.current = window.requestAnimationFrame(() => {
-      setMobileNavOpen(true);
-    });
-  };
-
-  const closeMobileNav = () => {
-    window.cancelAnimationFrame(mobileNavAnimationRef.current);
-    setMobileNavOpen(false);
-    window.clearTimeout(mobileNavCloseTimerRef.current);
-    mobileNavCloseTimerRef.current = window.setTimeout(() => {
-      setMobileNavRendered(false);
-    }, MOBILE_DRAWER_TRANSITION_MS);
-  };
 
   const applyJournal = (journal) => {
     setBeans(journal.beans);
@@ -391,10 +343,10 @@ export default function App() {
   };
 
   const navItems = [
-    { id: "beans", label: "Beans", shortLabel: "Beans", count: activeBeans.length },
-    { id: "brews", label: "Brews", shortLabel: "Brews", count: brews.length },
-    { id: "roasts", label: "Roasts", shortLabel: "Roasts", count: roasts.length },
-    { id: "chat", label: "Chat", shortLabel: "Chat", count: null },
+    { id: "beans", label: "Beans", shortLabel: "Beans", count: activeBeans.length, intro: "Your library of brewable coffees." },
+    { id: "brews", label: "Brews", shortLabel: "Brews", count: brews.length, intro: "Recipes and logged cups in one calmer place." },
+    { id: "roasts", label: "Roasts", shortLabel: "Roasts", count: roasts.length, intro: "Green inventory, profiles, and roast history." },
+    { id: "chat", label: "Chat", shortLabel: "Chat", count: null, intro: "Quick coffee help using your own journal context." },
   ];
 
   const currentPageMeta = navItems.find((item) => item.id === page) || navItems[0];
@@ -418,78 +370,61 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <aside className="app-sidebar">
-        <div className="app-sidebar__inner">
+      <header className="app-topbar">
+        <div className="app-topbar__brand">
+          <div className="app-brand__mark" aria-hidden="true">R</div>
           <div className="app-brand">
-            <div className="app-brand__mark" aria-hidden="true">R</div>
             <div className="app-brand__title">Roasti</div>
-            <div className="app-brand__sub">Coffee Journal</div>
-          </div>
-
-          <nav className="app-sidebar__nav">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`app-nav__button${page === item.id ? " is-active" : ""}`}
-                onClick={() => {
-                  setPage(item.id);
-                  closeMobileNav();
-                }}
-              >
-                <span className="app-nav__label">
-                  <span>{item.label}</span>
-                </span>
-                {item.count !== null && <span className="app-nav__count">{item.count}</span>}
-              </button>
-            ))}
-          </nav>
-
-          <div className="app-sidebar__footer">
-            <div className="sidebar-note">
-              <div className="sidebar-note__label">Live Inventory</div>
-              <div className="sidebar-note__value">
-                {activeBeans.length} brewable beans
-                <br />
-                {activeRoastBeans.length} roastable greens
-              </div>
-            </div>
-            <div className="sidebar-note">
-              <div className="sidebar-note__label">Journal Totals</div>
-              <div className="sidebar-note__value">
-                {brews.length} brews logged
-                <br />
-                {roasts.length} roasts completed
-              </div>
-            </div>
+            <div className="app-brand__sub">Coffee journal</div>
           </div>
         </div>
-      </aside>
 
-      <div className="app-main">
-        <div className="app-mobile-bar">
-          <div>
-            <div className="app-mobile-bar__meta">Roasti</div>
-            <h1 className="app-mobile-bar__title">{currentPageMeta.label}</h1>
-          </div>
-          <button
-            type="button"
-            className="app-mobile-menu-button"
-            onClick={openMobileNav}
-            aria-label="Open navigation menu"
-          >
-            <span className="app-mobile-menu-button__bars" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-          </button>
-          <div className="app-mobile-bar__meta app-mobile-bar__summary">
+        <nav className="app-nav-strip" aria-label="Primary">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`app-nav__button${page === item.id ? " is-active" : ""}`}
+              onClick={() => setPage(item.id)}
+            >
+              <span className="app-nav__label">{item.label}</span>
+              {item.count !== null && <span className="app-nav__count">{item.count}</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="app-topbar__summary">
+          <div className="app-topbar__eyebrow">Ready now</div>
+          <div className="app-topbar__meta">
             {activeBeans.length} beans · {brews.length} brews · {roasts.length} roasts
           </div>
         </div>
+      </header>
 
+      <div className="app-main">
         <main className="app-main-inner">
+          <section className="app-overview">
+            <div className="app-overview__copy">
+              <div className="app-overview__eyebrow">Slow morning mode</div>
+              <h1 className="app-overview__title">{currentPageMeta.label}</h1>
+              <p className="app-overview__sub">{currentPageMeta.intro}</p>
+            </div>
+            <div className="app-overview__stats" aria-label="Journal summary">
+              <div className="app-overview__stat">
+                <span className="app-overview__stat-label">Active beans</span>
+                <strong>{activeBeans.length}</strong>
+              </div>
+              <div className="app-overview__stat">
+                <span className="app-overview__stat-label">Green beans</span>
+                <strong>{activeRoastBeans.length}</strong>
+              </div>
+              <div className="app-overview__stat">
+                <span className="app-overview__stat-label">Brews logged</span>
+                <strong>{brews.length}</strong>
+              </div>
+            </div>
+          </section>
+
           {journalError && (
             <div className="status-banner status-banner--danger">
               Shared journal warning: {journalError}
@@ -545,52 +480,19 @@ export default function App() {
         </main>
       </div>
 
-      {mobileNavRendered && (
-        <div className={`app-mobile-drawer${mobileNavOpen ? " is-open" : ""}`}>
-          <button type="button" className="app-mobile-drawer__scrim" onClick={closeMobileNav} aria-label="Close navigation menu" />
-          <div className="app-mobile-drawer__panel">
-            <div className="app-mobile-drawer__header">
-              <div>
-                <div className="app-mobile-bar__meta">Navigation</div>
-                <div className="app-mobile-drawer__title">Roasti</div>
-              </div>
-              <button type="button" className="app-mobile-menu-button" onClick={closeMobileNav}>
-                <span className="app-mobile-menu-button__close">Close</span>
-              </button>
-            </div>
-
-            <nav className="app-mobile-drawer__nav">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`app-nav__button${page === item.id ? " is-active" : ""}`}
-                  onClick={() => {
-                    setPage(item.id);
-                    closeMobileNav();
-                  }}
-                >
-                  <span className="app-nav__label">
-                    <span>{item.label}</span>
-                  </span>
-                  {item.count !== null && <span className="app-nav__count">{item.count}</span>}
-                </button>
-              ))}
-            </nav>
-
-            <div className="app-mobile-drawer__stats">
-              <div className="sidebar-note">
-                <div className="sidebar-note__label">Live Inventory</div>
-                <div className="sidebar-note__value">
-                  {activeBeans.length} brewable beans
-                  <br />
-                  {activeRoastBeans.length} roastable greens
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <nav className="app-bottom-nav" aria-label="Bottom navigation">
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`app-bottom-nav__button${page === item.id ? " is-active" : ""}`}
+            onClick={() => setPage(item.id)}
+          >
+            <span className="app-bottom-nav__label">{item.shortLabel}</span>
+            {item.count !== null && <span className="app-bottom-nav__count">{item.count}</span>}
+          </button>
+        ))}
+      </nav>
 
       {modal?.type === "bean-form" && (
         <Modal title={modal.mode === "edit" ? "Edit Bean" : modal.mode === "repurchase" ? "Repurchase Bean" : "Add New Bean"} onClose={closeModal}>

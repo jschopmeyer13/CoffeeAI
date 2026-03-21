@@ -168,7 +168,7 @@ export default function ChatTab({ beans, brews, roasts }) {
       <Header
         eyebrow="Assistant"
         title="Coffee Assistant"
-        sub={`Knows your journal context across ${beans.length} beans, ${brews.length} brews, and ${roasts.length} roasts.`}
+        sub={`Knows your journal across ${beans.length} beans, ${brews.length} brews, and ${roasts.length} roasts.`}
       />
 
       <div className={statusClass}>
