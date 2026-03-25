@@ -27,7 +27,6 @@ The frontend is a Vite + React app. AI features run through a local FastAPI back
 ## Screenshots
 
 <p align="center">
-  <img src="images/assistant.png" alt="Roasti coffee assistant" width="420" />
   <img src="images/active_roast.png" alt="Roasti active roast tracker" width="420" />
 </p>
 
