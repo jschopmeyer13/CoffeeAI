@@ -426,7 +426,6 @@ export default function App() {
         <main className="app-main-inner">
           <section className="app-overview">
             <div className="app-overview__copy">
-              <div className="app-overview__eyebrow">Slow morning mode</div>
               <h1 className="app-overview__title">{currentPageMeta.label}</h1>
               <p className="app-overview__sub">{currentPageMeta.intro}</p>
             </div>

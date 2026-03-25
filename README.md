@@ -8,7 +8,7 @@ Roasti is a local-first coffee journal for tracking:
 - shared journal data across desktop and phone on the same network
 - Gemini-powered bag scanning and an agentic coffee assistant
 
-The frontend is a Vite + React app. AI features run through a local FastAPI backend with LangGraph/LangChain so the browser does not send your Gemini API key to the client.
+The frontend is a Vite + React app. AI features run through a local FastAPI backend with LangGraph/LangChain.
 
 ## Features
 
