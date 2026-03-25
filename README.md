@@ -10,6 +10,10 @@ Roasti is a local-first coffee journal for tracking:
 
 The frontend is a Vite + React app. AI features run through a local FastAPI backend with LangGraph/LangChain.
 
+<p align="center">
+  <img src="images/full%20screen.png" alt="Roasti overview" width="920" />
+</p>
+
 ## Features
 
 - Bean library with bag-photo storage and Gemini-assisted bag parsing
@@ -19,6 +23,18 @@ The frontend is a Vite + React app. AI features run through a local FastAPI back
 - Shared journal storage in a local JSON file
 - Coffee assistant chat that can query the journal only when needed
 - Mobile-friendly local-network access for use while brewing or roasting
+
+## Screenshots
+
+<p align="center">
+  <img src="images/assistant.png" alt="Roasti coffee assistant" width="420" />
+  <img src="images/active_roast.png" alt="Roasti active roast tracker" width="420" />
+</p>
+
+<p align="center">
+  <img src="images/profiles.png" alt="Roasti profiles view" width="420" />
+  <img src="images/redesign-brainstorm/bean_library.png" alt="Roasti bean library" width="420" />
+</p>
 
 ## Project Structure
 
@@ -184,9 +200,6 @@ npm run api:dev
 
 Add `GEMINI_API_KEY` to `.env.local`, then restart both services.
 
-### Local data is different on phone and desktop
-
-Make sure both devices are using the same Roasti instance and shared journal file through the local server, not different standalone browser sessions.
 
 ## Backend Notes
 
