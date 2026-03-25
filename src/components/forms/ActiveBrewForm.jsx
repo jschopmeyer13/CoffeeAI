@@ -471,7 +471,6 @@ export default function ActiveBrewForm({ beans, brewProfiles, onSave, onSaveProf
               id: uid(),
               createdAt: todayFn(),
             });
-            onClose();
           }}
           disabled={!form.beanId || !form.dose}
         >

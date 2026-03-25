@@ -1,15 +1,15 @@
 export const C = {
-  bg: "#f6edd8",
-  surface: "#fdf8ee",
-  white: "#fffdf5",
-  dark: "#1b0e06",
-  brown: "#5c3317",
-  accent: "#b5621c",
-  accentLt: "#d4854a",
-  gold: "#e8a84a",
-  muted: "#8b6c4a",
-  border: "#ddc49a",
-  borderLt: "#ede8db",
+  bg: "#f4efe8",
+  surface: "#fffaf4",
+  white: "#fffdf8",
+  dark: "#40261a",
+  brown: "#5c3c2f",
+  accent: "#8e5d49",
+  accentLt: "#c79986",
+  gold: "#e4c3ae",
+  muted: "#7a6458",
+  border: "#e3d7ce",
+  borderLt: "#efe6de",
 };
 
 export const ROAST_LEVELS = ["Light", "Medium-Light", "Medium", "Medium-Dark", "Dark"];

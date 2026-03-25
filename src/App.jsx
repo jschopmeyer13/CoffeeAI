@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { C } from "./constants/coffee.js";
+import { useEffect, useMemo, useState } from "react";
+import { C, todayFn } from "./constants/coffee.js";
 import { clearStoredGeminiPasscode, setStoredGeminiPasscode, useGeminiAvailability } from "./lib/gemini.js";
+import { isArchived } from "./lib/inventory.js";
 import { clearLegacyLocalJournal, fetchJournal, hasAnyJournalEntries, loadLegacyLocalJournal, saveJournal } from "./lib/storage.js";
 import { createEmptyJournal } from "./lib/journal.js";
 import BeanForm from "./components/forms/BeanForm.jsx";
@@ -13,7 +14,7 @@ import BeansTab from "./components/tabs/BeansTab.jsx";
 import BrewsTab from "./components/tabs/BrewsTab.jsx";
 import RoastsTab from "./components/tabs/RoastsTab.jsx";
 import ChatTab from "./components/tabs/ChatTab.jsx";
-import { Btn, Inp, Modal } from "./components/ui.jsx";
+import { Btn, ConfirmDialog, Inp, Modal } from "./components/ui.jsx";
 
 function normalizeHomeRoastLevel(value) {
   const raw = String(value || "").trim().toLowerCase();
@@ -43,18 +44,39 @@ function buildBeanFromRoast(roast, sourceBean) {
     process: roast.process || sourceBean?.process || "Other",
     purchaseDate: roast.date || "",
     weight: roast.finalWeight || "",
+    purchaseHistory: [{
+      id: `${roast.id}-purchase`,
+      date: roast.date || "",
+      weight: roast.finalWeight || "",
+      notes: "",
+    }],
     notes: [sourceBean?.notes, roast.notes].filter(Boolean).join("\n\n"),
     links: Array.isArray(sourceBean?.links) ? sourceBean.links : [],
     imageDataUrl: sourceBean?.imageDataUrl || "",
     homeRoast: true,
     sourceRoastId: roast.id,
     sourceRoastDate: roast.date || "",
+    status: "active",
+    archivedAt: "",
     createdAt: roast.createdAt || roast.date || "",
+    updatedAt: roast.createdAt || roast.date || "",
   };
 }
 
+function upsertById(items, nextItem) {
+  const existing = items.some((item) => item.id === nextItem.id);
+
+  return existing
+    ? items.map((item) => (item.id === nextItem.id ? nextItem : item))
+    : [...items, nextItem];
+}
+
+function readErrorMessage(error, fallback) {
+  return error instanceof Error ? error.message : fallback;
+}
+
 export default function App() {
-  const [tab, setTab] = useState("beans");
+  const [page, setPage] = useState("beans");
   const [beans, setBeans] = useState([]);
   const [roastBeans, setRoastBeans] = useState([]);
   const [brews, setBrews] = useState([]);
@@ -62,10 +84,6 @@ export default function App() {
   const [brewProfiles, setBrewProfiles] = useState([]);
   const [roastProfiles, setRoastProfiles] = useState([]);
   const [modal, setModal] = useState(null);
-  const [editingBrewProfile, setEditingBrewProfile] = useState(null);
-  const [brewProfileMode, setBrewProfileMode] = useState("create");
-  const [editingRoastProfile, setEditingRoastProfile] = useState(null);
-  const [roastProfileMode, setRoastProfileMode] = useState("create");
   const [ready, setReady] = useState(false);
   const [journalError, setJournalError] = useState("");
   const [geminiPasscode, setGeminiPasscode] = useState("");
@@ -75,7 +93,7 @@ export default function App() {
   useEffect(() => {
     const link = document.createElement("link");
     link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&display=swap";
+    link.href = "https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap";
     document.head.appendChild(link);
 
     return () => {
@@ -110,6 +128,8 @@ export default function App() {
     return savedJournal;
   };
 
+  const closeModal = () => setModal(null);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -134,7 +154,7 @@ export default function App() {
         if (!cancelled) {
           const fallbackJournal = loadLegacyLocalJournal();
           applyJournal(fallbackJournal);
-          setJournalError(error instanceof Error ? error.message : "Unable to load the shared journal.");
+          setJournalError(readErrorMessage(error, "Unable to load the shared journal."));
         }
       } finally {
         if (!cancelled) {
@@ -150,100 +170,218 @@ export default function App() {
     };
   }, []);
 
-  const addBean = async (bean) => {
+  const activeBeans = useMemo(() => beans.filter((bean) => !isArchived(bean)), [beans]);
+  const activeRoastBeans = useMemo(() => roastBeans.filter((bean) => !isArchived(bean)), [roastBeans]);
+
+  const runJournalUpdate = async (buildNextJournal, errorMessage, onSuccess = closeModal) => {
     try {
-      await persistJournal(buildJournal({
-        beans: [...beans, bean],
-      }));
-      setModal(null);
+      await persistJournal(buildNextJournal());
+      onSuccess?.();
     } catch (error) {
-      setJournalError(error instanceof Error ? error.message : "Unable to save the bean to the shared journal.");
+      setJournalError(readErrorMessage(error, errorMessage));
     }
   };
 
-  const addRoastBean = async (bean) => {
-    try {
-      await persistJournal(buildJournal({
-        roastBeans: [...roastBeans, bean],
-      }));
-      setModal(null);
-    } catch (error) {
-      setJournalError(error instanceof Error ? error.message : "Unable to save the green bean to the shared journal.");
-    }
+  const saveBeanEntry = async (bean) => {
+    await runJournalUpdate(
+      () => buildJournal({ beans: upsertById(beans, bean) }),
+      "Unable to save the bean to the shared journal.",
+    );
+  };
+
+  const saveRoastBeanEntry = async (bean) => {
+    await runJournalUpdate(
+      () => buildJournal({ roastBeans: upsertById(roastBeans, bean) }),
+      "Unable to save the green bean to the shared journal.",
+    );
   };
 
   const addBrew = async (brew) => {
-    try {
-      await persistJournal(buildJournal({
-        brews: [...brews, brew],
-      }));
-      setModal(null);
-    } catch (error) {
-      setJournalError(error instanceof Error ? error.message : "Unable to save the brew to the shared journal.");
-    }
+    await runJournalUpdate(
+      () => buildJournal({ brews: [...brews, brew] }),
+      "Unable to save the brew to the shared journal.",
+    );
   };
 
   const addRoast = async (roast) => {
-    try {
-      const sourceBean = roastBeans.find((bean) => bean.id === roast.beanId);
-      const nextBeans = [...beans.filter((bean) => bean.sourceRoastId !== roast.id), buildBeanFromRoast(roast, sourceBean)];
-      await persistJournal(buildJournal({
-        beans: nextBeans,
-        roasts: [...roasts, roast],
-      }));
-      setModal(null);
-    } catch (error) {
-      setJournalError(error instanceof Error ? error.message : "Unable to save the roast to the shared journal.");
-    }
+    await runJournalUpdate(
+      () => {
+        const sourceBean = roastBeans.find((bean) => bean.id === roast.beanId);
+        const nextHomeRoastBean = buildBeanFromRoast(roast, sourceBean);
+        const nextBeans = upsertById(beans.filter((bean) => bean.sourceRoastId !== roast.id), nextHomeRoastBean);
+
+        return buildJournal({
+          beans: nextBeans,
+          roasts: [...roasts, roast],
+        });
+      },
+      "Unable to save the roast to the shared journal.",
+    );
   };
 
   const saveBrewProfile = async (profile) => {
-    const next = [...brewProfiles.filter((item) => item.id !== profile.id), profile].sort((a, b) => a.name.localeCompare(b.name));
-
-    try {
-      await persistJournal(buildJournal({
-        brewProfiles: next,
-      }));
-      setEditingBrewProfile(null);
-      setBrewProfileMode("create");
-    } catch (error) {
-      setJournalError(error instanceof Error ? error.message : "Unable to save the brew profile to the shared journal.");
-    }
+    await runJournalUpdate(
+      () => buildJournal({
+        brewProfiles: upsertById(brewProfiles, profile).sort((a, b) => a.name.localeCompare(b.name)),
+      }),
+      "Unable to save the brew profile to the shared journal.",
+    );
   };
 
   const saveRoastProfile = async (profile) => {
-    const next = [...roastProfiles.filter((item) => item.id !== profile.id), profile].sort((a, b) => a.name.localeCompare(b.name));
-
-    try {
-      await persistJournal(buildJournal({
-        roastProfiles: next,
-      }));
-      setEditingRoastProfile(null);
-      setRoastProfileMode("create");
-    } catch (error) {
-      setJournalError(error instanceof Error ? error.message : "Unable to save the roast profile to the shared journal.");
-    }
+    await runJournalUpdate(
+      () => buildJournal({
+        roastProfiles: upsertById(roastProfiles, profile).sort((a, b) => a.name.localeCompare(b.name)),
+      }),
+      "Unable to save the roast profile to the shared journal.",
+    );
   };
 
-  const tabs = [
-    { id: "beans", label: "Beans", count: beans.length },
-    { id: "brews", label: "Brews", count: brews.length },
-    { id: "roasts", label: "Roasts", count: roasts.length },
-    { id: "chat", label: "Chat", count: null },
+  const archiveInventoryItem = (collectionName, item, label) => {
+    setModal({
+      type: "confirm",
+      title: `Archive ${label}?`,
+      description: `This keeps ${label.toLowerCase()} searchable but removes it from default active selectors. You can repurchase it later to reactivate it.`,
+      confirmLabel: "Archive",
+      onConfirm: async () => {
+        await runJournalUpdate(
+          () => buildJournal({
+            [collectionName]: (collectionName === "beans" ? beans : roastBeans).map((entry) => (
+              entry.id === item.id
+                ? {
+                    ...entry,
+                    status: "archived",
+                    archivedAt: todayFn(),
+                    updatedAt: todayFn(),
+                  }
+                : entry
+            )),
+          }),
+          `Unable to archive ${label.toLowerCase()}.`,
+        );
+      },
+    });
+  };
+
+  const deleteBean = (bean) => {
+    if (bean.homeRoast) {
+      setJournalError("Home roasted beans are derived from completed roasts and can only be managed from the roast history.");
+      return;
+    }
+
+    if (brews.some((brew) => brew.beanId === bean.id)) {
+      setJournalError("This bean has brew history, so it cannot be deleted. Archive it instead if you want to hide it from active workflows.");
+      return;
+    }
+
+    setModal({
+      type: "confirm",
+      title: `Delete ${bean.name}?`,
+      description: "This permanently removes the bean record from the shared journal. This cannot be undone.",
+      confirmLabel: "Delete Bean",
+      danger: true,
+      onConfirm: async () => {
+        await runJournalUpdate(
+          () => buildJournal({ beans: beans.filter((item) => item.id !== bean.id) }),
+          "Unable to delete the bean from the shared journal.",
+        );
+      },
+    });
+  };
+
+  const deleteRoastBean = (bean) => {
+    if (roasts.some((roast) => roast.beanId === bean.id)) {
+      setJournalError("This green bean has roast history, so it cannot be deleted. Archive it instead if you want to keep the history but remove it from active inventory.");
+      return;
+    }
+
+    setModal({
+      type: "confirm",
+      title: `Delete ${bean.name}?`,
+      description: "This permanently removes the green bean record from the shared journal. This cannot be undone.",
+      confirmLabel: "Delete Bean",
+      danger: true,
+      onConfirm: async () => {
+        await runJournalUpdate(
+          () => buildJournal({ roastBeans: roastBeans.filter((item) => item.id !== bean.id) }),
+          "Unable to delete the green bean from the shared journal.",
+        );
+      },
+    });
+  };
+
+  const deleteBrewProfile = (profile) => {
+    setModal({
+      type: "confirm",
+      title: `Delete ${profile.name}?`,
+      description: "Past brew logs keep their stored snapshot data, but this recipe will no longer be available to reuse.",
+      confirmLabel: "Delete Recipe",
+      danger: true,
+      onConfirm: async () => {
+        await runJournalUpdate(
+          () => buildJournal({ brewProfiles: brewProfiles.filter((item) => item.id !== profile.id) }),
+          "Unable to delete the brew recipe from the shared journal.",
+        );
+      },
+    });
+  };
+
+  const deleteRoastProfile = (profile) => {
+    setModal({
+      type: "confirm",
+      title: `Delete ${profile.name}?`,
+      description: "Completed roasts keep their stored profile snapshot, but this reusable roast profile will be removed.",
+      confirmLabel: "Delete Profile",
+      danger: true,
+      onConfirm: async () => {
+        await runJournalUpdate(
+          () => buildJournal({ roastProfiles: roastProfiles.filter((item) => item.id !== profile.id) }),
+          "Unable to delete the roast profile from the shared journal.",
+        );
+      },
+    });
+  };
+
+  const navItems = [
+    { id: "beans", label: "Beans", shortLabel: "Beans", count: activeBeans.length, intro: "Your library of brewable coffees." },
+    { id: "brews", label: "Brews", shortLabel: "Brews", count: brews.length, intro: "Recipes and logged cups in one calmer place." },
+    { id: "roasts", label: "Roasts", shortLabel: "Roasts", count: roasts.length, intro: "Green inventory, profiles, and roast history." },
+    { id: "chat", label: "Chat", shortLabel: "Chat", count: null, intro: "Quick coffee help using your own journal context." },
   ];
+
+  const currentPageMeta = navItems.find((item) => item.id === page) || navItems[0];
+  const pageOverviewStats = {
+    beans: [
+      { label: "Active beans", value: activeBeans.length },
+      { label: "Green beans", value: activeRoastBeans.length },
+      { label: "Archived beans", value: beans.filter((bean) => isArchived(bean)).length },
+    ],
+    brews: [
+      { label: "Brews completed", value: brews.length },
+      { label: "Saved recipes", value: brewProfiles.length },
+    ],
+    roasts: [
+      { label: "Active green beans", value: activeRoastBeans.length },
+      { label: "Saved profiles", value: roastProfiles.length },
+      { label: "Completed roasts", value: roasts.length },
+    ],
+    chat: [
+      { label: "Beans tracked", value: beans.length },
+      { label: "Brews logged", value: brews.length },
+      { label: "Roasts logged", value: roasts.length },
+    ],
+  }[page] || [];
 
   if (!ready) {
     return (
       <div
         style={{
-          height: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: C.bg,
-          fontFamily: "Georgia, serif",
-          color: C.muted,
-          fontSize: 16,
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          color: "var(--muted)",
+          fontFamily: "var(--font-ui)",
+          fontSize: 15,
         }}
       >
         Loading your coffee journal...
@@ -252,167 +390,190 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell" style={{ minHeight: "100vh", background: C.bg, fontFamily: "Georgia, serif" }}>
-      <div style={{ background: C.dark, color: C.surface }}>
-        <div className="app-header-inner" style={{ maxWidth: 920, margin: "0 auto", padding: "0 28px" }}>
-          <div className="app-header-row" style={{ paddingTop: 22, paddingBottom: 0, display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <div>
-              <div style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, color: C.gold, letterSpacing: "0.02em" }}>
-                ☕ Coffee Schop
-              </div>
-              <div style={{ fontSize: 10, letterSpacing: "0.14em", textTransform: "uppercase", color: "#7a5a3a", marginTop: 2 }}>
-                Coffee Journal
-              </div>
-            </div>
-            <div style={{ fontSize: 12, color: "#5a3a1a", paddingBottom: 4 }}>
-              {beans.length} beans · {brews.length} brews · {roasts.length} roasts
-            </div>
-          </div>
-          <div className="app-tab-strip" style={{ display: "flex", gap: 0, marginTop: 14 }}>
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className="app-tab-button"
-                style={{
-                  padding: "11px 22px",
-                  background: "none",
-                  border: "none",
-                  borderBottom: tab === item.id ? `2.5px solid ${C.gold}` : "2.5px solid transparent",
-                  color: tab === item.id ? C.gold : "#7a5a3a",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  letterSpacing: "0.04em",
-                  transition: "color 0.15s",
-                }}
-              >
-                {item.label}
-                {item.count !== null && item.count > 0 && <span style={{ marginLeft: 6, fontSize: 11, opacity: 0.65 }}>({item.count})</span>}
-              </button>
-            ))}
+    <div className="app-shell">
+      <header className="app-topbar">
+        <div className="app-topbar__brand">
+          <div className="app-brand__mark" aria-hidden="true">R</div>
+          <div className="app-brand">
+            <div className="app-brand__title">Roasti</div>
+            <div className="app-brand__sub">Coffee journal</div>
           </div>
         </div>
-      </div>
 
-      <div className="app-content" style={{ maxWidth: 920, margin: "0 auto", padding: "32px 28px" }}>
-        {journalError && (
-          <div
-            style={{
-              marginBottom: 18,
-              padding: 16,
-              background: "#fff0eb",
-              border: "1.5px solid rgba(159, 58, 32, 0.25)",
-              borderRadius: 12,
-              color: "#7b2d19",
-              fontSize: 13,
-              lineHeight: 1.6,
-            }}
-          >
-            Shared journal warning: {journalError}
+        <nav className="app-nav-strip" aria-label="Primary">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`app-nav__button${page === item.id ? " is-active" : ""}`}
+              onClick={() => setPage(item.id)}
+            >
+              <span className="app-nav__label">{item.label}</span>
+              {item.count !== null && <span className="app-nav__count">{item.count}</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="app-topbar__summary">
+          <div className="app-topbar__eyebrow">Ready now</div>
+          <div className="app-topbar__meta">
+            {activeBeans.length} beans · {brews.length} brews · {roasts.length} roasts
           </div>
-        )}
-        {tab === "beans" && <BeansTab beans={beans} brews={brews} onAdd={() => setModal("bean")} />}
-        {tab === "brews" && (
-          <BrewsTab
-            brews={brews}
-            beans={beans}
-            brewProfiles={brewProfiles}
-            onCreateRecipe={() => {
-              setEditingBrewProfile(null);
-              setBrewProfileMode("create");
-              setModal("brew-recipe");
-            }}
-            onEditRecipe={(profile) => {
-              setEditingBrewProfile(profile);
-              setBrewProfileMode("edit");
-              setModal("brew-recipe");
-            }}
-            onCopyRecipe={(profile) => {
-              setEditingBrewProfile(profile);
-              setBrewProfileMode("copy");
-              setModal("brew-recipe");
-            }}
-            onActiveBrew={() => setModal("active-brew")}
-          />
-        )}
-        {tab === "roasts" && (
-          <RoastsTab
-            roastBeans={roastBeans}
-            roasts={roasts}
-            roastProfiles={roastProfiles}
-            onAddBean={() => setModal("roast-bean")}
-            onCreateProfile={() => {
-              setEditingRoastProfile(null);
-              setRoastProfileMode("create");
-              setModal("roast-profile");
-            }}
-            onEditProfile={(profile) => {
-              setEditingRoastProfile(profile);
-              setRoastProfileMode("edit");
-              setModal("roast-profile");
-            }}
-            onCopyProfile={(profile) => {
-              setEditingRoastProfile(profile);
-              setRoastProfileMode("copy");
-              setModal("roast-profile");
-            }}
-            onActiveRoast={() => setModal("active-roast")}
-          />
-        )}
-        {tab === "chat" && <ChatTab beans={beans} brews={brews} roasts={roasts} />}
+        </div>
+      </header>
+
+      <div className="app-main">
+        <main className="app-main-inner">
+          <section className="app-overview">
+            <div className="app-overview__copy">
+              <h1 className="app-overview__title">{currentPageMeta.label}</h1>
+              <p className="app-overview__sub">{currentPageMeta.intro}</p>
+            </div>
+            <div className="app-overview__stats" aria-label="Journal summary">
+              {pageOverviewStats.map((stat) => (
+                <div key={stat.label} className="app-overview__stat">
+                  <span className="app-overview__stat-label">{stat.label}</span>
+                  <strong>{stat.value}</strong>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {journalError && (
+            <div className="status-banner status-banner--danger">
+              Shared journal warning: {journalError}
+            </div>
+          )}
+
+          {page === "beans" && (
+            <BeansTab
+              beans={beans}
+              brews={brews}
+              onAdd={() => setModal({ type: "bean-form", mode: "create" })}
+              onEdit={(bean) => setModal({ type: "bean-form", mode: "edit", item: bean })}
+              onArchive={(bean) => archiveInventoryItem("beans", bean, bean.name)}
+              onRepurchase={(bean) => setModal({ type: "bean-form", mode: "repurchase", item: bean })}
+              onDelete={deleteBean}
+            />
+          )}
+
+          {page === "brews" && (
+            <BrewsTab
+              brews={brews}
+              beans={beans}
+              brewableBeanCount={activeBeans.length}
+              brewProfiles={brewProfiles}
+              onCreateRecipe={() => setModal({ type: "brew-recipe-form", mode: "create" })}
+              onEditRecipe={(profile) => setModal({ type: "brew-recipe-form", mode: "edit", item: profile })}
+              onCopyRecipe={(profile) => setModal({ type: "brew-recipe-form", mode: "copy", item: profile })}
+              onDeleteRecipe={deleteBrewProfile}
+              onActiveBrew={() => setModal({ type: "active-brew" })}
+            />
+          )}
+
+          {page === "roasts" && (
+            <RoastsTab
+              roastBeans={roastBeans}
+              activeRoastBeanCount={activeRoastBeans.length}
+              roasts={roasts}
+              roastProfiles={roastProfiles}
+              onAddBean={() => setModal({ type: "roast-bean-form", mode: "create" })}
+              onEditBean={(bean) => setModal({ type: "roast-bean-form", mode: "edit", item: bean })}
+              onArchiveBean={(bean) => archiveInventoryItem("roastBeans", bean, bean.name)}
+              onRepurchaseBean={(bean) => setModal({ type: "roast-bean-form", mode: "repurchase", item: bean })}
+              onDeleteBean={deleteRoastBean}
+              onCreateProfile={() => setModal({ type: "roast-profile-form", mode: "create" })}
+              onEditProfile={(profile) => setModal({ type: "roast-profile-form", mode: "edit", item: profile })}
+              onCopyProfile={(profile) => setModal({ type: "roast-profile-form", mode: "copy", item: profile })}
+              onDeleteProfile={deleteRoastProfile}
+              onActiveRoast={() => setModal({ type: "active-roast" })}
+            />
+          )}
+
+          {page === "chat" && <ChatTab beans={beans} brews={brews} roasts={roasts} />}
+        </main>
       </div>
 
-      {modal === "bean" && (
-        <Modal title="Add New Bean" onClose={() => setModal(null)}>
-          <BeanForm onSave={addBean} onClose={() => setModal(null)} />
+      <nav className="app-bottom-nav" aria-label="Bottom navigation">
+        {navItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`app-bottom-nav__button${page === item.id ? " is-active" : ""}`}
+            onClick={() => setPage(item.id)}
+          >
+            <span className="app-bottom-nav__label">{item.shortLabel}</span>
+            {item.count !== null && <span className="app-bottom-nav__count">{item.count}</span>}
+          </button>
+        ))}
+      </nav>
+
+      {modal?.type === "bean-form" && (
+        <Modal title={modal.mode === "edit" ? "Edit Bean" : modal.mode === "repurchase" ? "Repurchase Bean" : "Add New Bean"} onClose={closeModal}>
+          <BeanForm bean={modal.item} mode={modal.mode} onSave={saveBeanEntry} onClose={closeModal} />
         </Modal>
       )}
-      {modal === "brew-recipe" && (
+
+      {modal?.type === "roast-bean-form" && (
+        <Modal title={modal.mode === "edit" ? "Edit Green Bean" : modal.mode === "repurchase" ? "Repurchase Green Bean" : "Add Green Bean"} onClose={closeModal}>
+          <RoastBeanForm bean={modal.item} mode={modal.mode} onSave={saveRoastBeanEntry} onClose={closeModal} />
+        </Modal>
+      )}
+
+      {modal?.type === "brew-recipe-form" && (
         <Modal
-          title={brewProfileMode === "edit" ? "Edit Brew Recipe" : brewProfileMode === "copy" ? "Copy Brew Recipe" : "Create Brew Recipe"}
-          onClose={() => setModal(null)}
+          title={modal.mode === "edit" ? "Edit Brew Recipe" : modal.mode === "copy" ? "Copy Brew Recipe" : "Create Brew Recipe"}
+          onClose={closeModal}
           maxWidth={920}
         >
-          <BrewRecipeForm profile={editingBrewProfile} mode={brewProfileMode} onSave={saveBrewProfile} onClose={() => setModal(null)} />
+          <BrewRecipeForm profile={modal.item} mode={modal.mode} onSave={saveBrewProfile} onClose={closeModal} />
         </Modal>
       )}
-      {modal === "active-brew" && (
-        <Modal title="Active Brew" onClose={() => setModal(null)} maxWidth={920}>
+
+      {modal?.type === "active-brew" && (
+        <Modal title="Active Brew" onClose={closeModal} maxWidth={920}>
           <ActiveBrewForm
-            beans={beans}
+            beans={activeBeans}
             brewProfiles={brewProfiles}
             onSave={addBrew}
             onSaveProfile={saveBrewProfile}
-            onClose={() => setModal(null)}
+            onClose={closeModal}
           />
         </Modal>
       )}
-      {modal === "roast-bean" && (
-        <Modal title="Add Green Bean" onClose={() => setModal(null)}>
-          <RoastBeanForm onSave={addRoastBean} onClose={() => setModal(null)} />
-        </Modal>
-      )}
-      {modal === "roast-profile" && (
+
+      {modal?.type === "roast-profile-form" && (
         <Modal
-          title={roastProfileMode === "edit" ? "Edit Roast Profile" : roastProfileMode === "copy" ? "Copy Roast Profile" : "Create Roast Profile"}
-          onClose={() => setModal(null)}
+          title={modal.mode === "edit" ? "Edit Roast Profile" : modal.mode === "copy" ? "Copy Roast Profile" : "Create Roast Profile"}
+          onClose={closeModal}
           maxWidth={920}
         >
-          <RoastProfileForm profile={editingRoastProfile} mode={roastProfileMode} onSave={saveRoastProfile} onClose={() => setModal(null)} />
+          <RoastProfileForm profile={modal.item} mode={modal.mode} onSave={saveRoastProfile} onClose={closeModal} />
         </Modal>
       )}
-      {modal === "active-roast" && (
-        <Modal title="Active Roast" onClose={() => setModal(null)} maxWidth={920}>
+
+      {modal?.type === "active-roast" && (
+        <Modal title="Active Roast" onClose={closeModal} maxWidth={920}>
           <ActiveRoastForm
-            beans={roastBeans}
+            beans={activeRoastBeans}
             roastProfiles={roastProfiles}
             onSave={addRoast}
-            onClose={() => setModal(null)}
+            onClose={closeModal}
           />
         </Modal>
       )}
+
+      {modal?.type === "confirm" && (
+        <ConfirmDialog
+          title={modal.title}
+          description={modal.description}
+          confirmLabel={modal.confirmLabel}
+          danger={Boolean(modal.danger)}
+          onCancel={closeModal}
+          onConfirm={() => modal.onConfirm?.()}
+        />
+      )}
+
       {geminiAccess.requiresPasscode && !geminiAccess.authenticated && (
         <Modal title="Unlock Gemini" onClose={() => {}} maxWidth={520}>
           <div>
@@ -420,18 +581,7 @@ export default function App() {
               Enter the shared passcode to enable chat and image scanning on this device.
             </div>
             {geminiAccess.statusHint && (
-              <div
-                style={{
-                  marginBottom: 14,
-                  padding: "10px 12px",
-                  borderRadius: 10,
-                  background: geminiAccess.tone === "danger" ? "#fff1eb" : "#fff7ea",
-                  border: geminiAccess.tone === "danger" ? "1px solid rgba(159, 58, 32, 0.18)" : `1px solid ${C.border}`,
-                  fontSize: 12,
-                  lineHeight: 1.5,
-                  color: geminiAccess.tone === "danger" ? "#9f3a20" : C.muted,
-                }}
-              >
+              <div className={`status-banner ${geminiAccess.tone === "danger" ? "status-banner--danger" : "status-banner--muted"}`} style={{ marginBottom: 14 }}>
                 {geminiAccess.statusLabel}: {geminiAccess.statusHint}
               </div>
             )}
@@ -441,6 +591,14 @@ export default function App() {
               </div>
               <Inp
                 type="password"
+                name="roasti-gemini-shared-passcode"
+                autoComplete="new-password"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                data-bwignore="true"
+                data-1p-ignore="true"
+                data-lpignore="true"
                 value={geminiPasscode}
                 onChange={(event) => {
                   setGeminiPasscode(event.target.value);
@@ -454,7 +612,7 @@ export default function App() {
                 {geminiAccess.error || geminiAuthMessage}
               </div>
             )}
-            <div className="mobile-form-actions" style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+            <div className="mobile-form-actions">
               <Btn
                 onClick={() => {
                   if (!geminiPasscode.trim()) return;

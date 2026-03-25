@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { C } from "../../constants/coffee.js";
 import { sendCoffeeChat, useGeminiAvailability } from "../../lib/gemini.js";
-import { Btn, Header } from "../ui.jsx";
+import { Btn, Header, Panel } from "../ui.jsx";
 
 function renderInlineMarkdown(text) {
   const parts = [];
@@ -15,17 +15,9 @@ function renderInlineMarkdown(text) {
     }
 
     if (match[2]) {
-      parts.push(
-        <strong key={`strong-${match.index}`} style={{ fontWeight: 700 }}>
-          {match[2]}
-        </strong>,
-      );
+      parts.push(<strong key={`strong-${match.index}`}>{match[2]}</strong>);
     } else if (match[3]) {
-      parts.push(
-        <em key={`em-${match.index}`} style={{ fontStyle: "italic" }}>
-          {match[3]}
-        </em>,
-      );
+      parts.push(<em key={`em-${match.index}`}>{match[3]}</em>);
     }
 
     lastIndex = pattern.lastIndex;
@@ -46,19 +38,13 @@ function MarkdownMessage({ content }) {
 
   const flushParagraph = () => {
     if (!paragraph.length) return;
-    blocks.push({
-      type: "paragraph",
-      content: paragraph.join(" "),
-    });
+    blocks.push({ type: "paragraph", content: paragraph.join(" ") });
     paragraph = [];
   };
 
   const flushList = () => {
     if (!listItems.length) return;
-    blocks.push({
-      type: "list",
-      items: listItems,
-    });
+    blocks.push({ type: "list", items: listItems });
     listItems = [];
   };
 
@@ -90,7 +76,7 @@ function MarkdownMessage({ content }) {
       {blocks.map((block, index) => {
         if (block.type === "list") {
           return (
-            <ul key={`list-${index}`} style={{ margin: 0, paddingLeft: 20 }}>
+            <ul key={`list-${index}`} style={{ margin: 0, paddingLeft: 18 }}>
               {block.items.map((item, itemIndex) => (
                 <li key={`item-${itemIndex}`} style={{ marginBottom: 4 }}>
                   {renderInlineMarkdown(item)}
@@ -145,13 +131,9 @@ export default function ChatTab({ beans, brews, roasts }) {
             ? "Type a message to enable send."
             : "";
 
-  const statusTheme = tone === "success"
-    ? { background: "#eef7f0", border: "1px solid rgba(67, 123, 77, 0.2)", color: "#2f6a3a" }
-    : tone === "warning"
-      ? { background: "#fff7ea", border: "1px solid rgba(181, 98, 28, 0.2)", color: "#8b6c4a" }
-      : tone === "danger"
-        ? { background: "#fff1eb", border: "1px solid rgba(159, 58, 32, 0.18)", color: "#9f3a20" }
-        : { background: "#f3efe9", border: `1px solid ${C.border}`, color: C.muted };
+  const statusClass = tone === "danger"
+    ? "status-banner status-banner--danger"
+    : "status-banner status-banner--muted";
 
   const send = async () => {
     if (sendDisabled) return;
@@ -163,9 +145,7 @@ export default function ChatTab({ beans, brews, roasts }) {
     setLoading(true);
 
     try {
-      const reply = await sendCoffeeChat({
-        messages: newHistory,
-      });
+      const reply = await sendCoffeeChat({ messages: newHistory });
       setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
     } catch (error) {
       const fallback = error instanceof Error ? error.message : "Connection error. Please try again.";
@@ -184,155 +164,87 @@ export default function ChatTab({ beans, brews, roasts }) {
   ];
 
   return (
-    <div className="chat-shell" style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 210px)", minHeight: 480 }}>
-      <Header title="Coffee Assistant" sub={`Knows your full journal · ${beans.length} beans · ${brews.length} brews · ${roasts.length} roasts`} />
-      <div
-        style={{
-          marginBottom: 12,
-          padding: "12px 14px",
-          borderRadius: 10,
-          ...statusTheme,
-        }}
-      >
+    <div className="chat-shell">
+      <Header
+        eyebrow="Assistant"
+        title="Coffee Assistant"
+        sub={`Knows your journal across ${beans.length} beans, ${brews.length} brews, and ${roasts.length} roasts.`}
+      />
+
+      <div className={statusClass}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ fontSize: 13, fontWeight: 700 }}>
-            {statusLabel}
-          </div>
-          <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.8 }}>
+          <div style={{ fontSize: 13, fontWeight: 800 }}>{statusLabel}</div>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", opacity: 0.75 }}>
             {status.replaceAll("_", " ")}
           </div>
         </div>
-        <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.5 }}>
-          {statusHint}
-        </div>
+        <div style={{ marginTop: 4, fontSize: 12, lineHeight: 1.55 }}>{statusHint}</div>
       </div>
+
       {chatError ? (
-        <div
-          style={{
-            marginBottom: 12,
-            padding: "12px 14px",
-            background: "#fff1eb",
-            border: "1px solid rgba(159, 58, 32, 0.18)",
-            borderRadius: 10,
-            fontSize: 13,
-            color: "#9f3a20",
-            lineHeight: 1.5,
-          }}
-        >
+        <div className="status-banner status-banner--danger">
           Technical detail: {chatError}
         </div>
       ) : canChat === false && !requiresPasscode ? (
-        <div
-          style={{
-            marginBottom: 12,
-            padding: "12px 14px",
-            background: "#f7efe2",
-            border: `1px solid ${C.border}`,
-            borderRadius: 10,
-            fontSize: 13,
-            color: C.muted,
-          }}
-        >
+        <div className="status-banner status-banner--muted">
           Add <code>GEMINI_API_KEY</code> to your Roasti server env file to enable chat.
         </div>
       ) : requiresPasscode && !authenticated ? (
-        <div
-          style={{
-            marginBottom: 12,
-            padding: "12px 14px",
-            background: "#f7efe2",
-            border: `1px solid ${C.border}`,
-            borderRadius: 10,
-            fontSize: 13,
-            color: C.muted,
-          }}
-        >
+        <div className="status-banner status-banner--muted">
           Enter the shared Gemini passcode to enable chat on this device.
         </div>
       ) : null}
-      <div
-        style={{
-          flex: 1,
-          overflowY: "auto",
-          background: C.white,
-          border: `1.5px solid ${C.border}`,
-          borderRadius: 12,
-          padding: 20,
-          marginBottom: 12,
-        }}
-      >
+
+      <div className="chat-transcript">
         {messages.length === 0 ? (
-          <div style={{ textAlign: "center", paddingTop: 48 }}>
-            <div style={{ fontSize: 52, marginBottom: 14 }}>☕</div>
-            <h3 style={{ fontFamily: "'Playfair Display', serif", color: C.dark, margin: "0 0 8px", fontSize: 20 }}>What's brewing?</h3>
-            <p style={{ color: C.muted, fontSize: 14, margin: "0 0 28px" }}>
-              Ask about your logs, get recipes, dial in your grind, or explore coffee science.
-            </p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
+          <Panel title="Conversation Starters" sub="Ask about your logs, get brew advice, or explore coffee science using your own journal context.">
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {suggestions.map((suggestion) => (
                 <button
                   key={suggestion}
+                  type="button"
                   onClick={() => setInput(suggestion)}
                   style={{
-                    background: C.bg,
-                    border: `1.5px solid ${C.border}`,
-                    borderRadius: 20,
-                    padding: "8px 16px",
-                    fontSize: 13,
-                    color: C.brown,
+                    padding: "10px 14px",
+                    borderRadius: 999,
+                    border: "1.5px solid var(--border)",
+                    background: "rgba(255, 252, 246, 0.84)",
+                    color: "var(--espresso)",
                     cursor: "pointer",
-                    fontFamily: "inherit",
                   }}
                 >
                   {suggestion}
                 </button>
               ))}
             </div>
-          </div>
+          </Panel>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             {messages.map((msg, index) => (
               <div key={index} style={{ display: "flex", justifyContent: msg.role === "user" ? "flex-end" : "flex-start" }}>
-                <div
-                  className="chat-bubble"
-                  style={{
-                    maxWidth: "82%",
-                    padding: "12px 16px",
-                    borderRadius: msg.role === "user" ? "16px 16px 4px 16px" : "16px 16px 16px 4px",
-                    background: msg.role === "user" ? C.accent : C.surface,
-                    color: msg.role === "user" ? "#fff" : C.dark,
-                    border: msg.role === "assistant" ? `1.5px solid ${C.border}` : "none",
-                    fontSize: 14,
-                    lineHeight: 1.65,
-                    whiteSpace: "pre-wrap",
-                  }}
-                >
+                <div className={`chat-bubble ${msg.role === "user" ? "chat-bubble--user" : "chat-bubble--assistant"}`}>
                   {msg.role === "assistant" ? <MarkdownMessage content={msg.content} /> : msg.content}
                 </div>
               </div>
             ))}
             {loading && (
               <div style={{ display: "flex", justifyContent: "flex-start" }}>
-                <div
-                  style={{
-                    padding: "12px 18px",
-                    borderRadius: "16px 16px 16px 4px",
-                    background: C.surface,
-                    border: `1.5px solid ${C.border}`,
-                    fontSize: 13,
-                    color: C.muted,
-                  }}
-                >
-                  <span style={{ animation: "pulse 1s infinite" }}>Thinking...</span>
-                </div>
+                <div className="chat-bubble chat-bubble--assistant">Thinking...</div>
               </div>
             )}
             <div ref={bottomRef} />
           </div>
         )}
       </div>
-      <div className="chat-compose" style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
+
+      <div className="chat-compose">
         <textarea
+          name="roasti-chat-input"
+          autoComplete="off"
+          autoCorrect="off"
+          data-bwignore="true"
+          data-1p-ignore="true"
+          data-lpignore="true"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={(event) => {
@@ -341,35 +253,30 @@ export default function ChatTab({ beans, brews, roasts }) {
               send();
             }
           }}
-          placeholder="Ask about your brews, get recipe advice, or explore coffee science..."
+          placeholder="Ask about your brews, recipes, roast logs, or coffee technique..."
           rows={2}
           style={{
             flex: 1,
-            padding: "12px 16px",
-            border: `1.5px solid ${C.border}`,
-            borderRadius: 8,
+            minHeight: 54,
+            padding: "14px 16px",
+            border: "1.5px solid var(--border)",
+            borderRadius: 16,
             fontSize: 14,
             fontFamily: "inherit",
             resize: "none",
             outline: "none",
-            background: C.white,
-            color: C.dark,
-            maxHeight: 120,
+            background: "var(--panel-strong)",
+            color: "var(--ink)",
+            maxHeight: 140,
           }}
         />
-        <Btn onClick={send} disabled={sendDisabled} title={disabledReason || undefined} style={{ padding: "14px 22px" }}>
-          ↑
+        <Btn onClick={send} disabled={sendDisabled} title={disabledReason || undefined} style={{ minWidth: 120 }}>
+          Send
         </Btn>
       </div>
+
       {disabledReason && (
-        <div
-          style={{
-            marginTop: 8,
-            fontSize: 12,
-            color: passcodeLocked || canChat === false ? "#9f3a20" : C.muted,
-            lineHeight: 1.5,
-          }}
-        >
+        <div style={{ marginTop: 8, fontSize: 12, color: passcodeLocked || canChat === false ? "#9f3a20" : C.muted, lineHeight: 1.5 }}>
           {disabledReason}
         </div>
       )}

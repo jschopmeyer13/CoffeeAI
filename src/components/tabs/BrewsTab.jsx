@@ -1,181 +1,368 @@
-import { C } from "../../constants/coffee.js";
+import { useMemo, useState } from "react";
 import { isEspressoMethod } from "../../lib/brew.js";
-import { Badge, Btn, Empty, Header, StarRating, Stat } from "../ui.jsx";
+import { Badge, Btn, Empty, Header, OverflowMenu, Panel, StarRating, Toolbar, Inp, Sel } from "../ui.jsx";
 
-function ActionCard({ title, sub, buttonLabel, onClick, disabled = false }) {
+function sortProfiles(items, value) {
+  const next = [...items];
+
+  switch (value) {
+    case "name":
+      return next.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    case "method":
+      return next.sort((a, b) => (a.method || "").localeCompare(b.method || ""));
+    case "recent":
+    default:
+      return next.sort((a, b) => (b.updatedAt || b.savedAt || "").localeCompare(a.updatedAt || a.savedAt || ""));
+  }
+}
+
+function sortBrews(items, value, beanMap) {
+  const next = [...items];
+
+  switch (value) {
+    case "rating":
+      return next.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    case "bean":
+      return next.sort((a, b) => (beanMap[a.beanId]?.name || "").localeCompare(beanMap[b.beanId]?.name || ""));
+    case "recent":
+    default:
+      return next.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  }
+}
+
+function RecipeRow({ profile, onEditRecipe, onCopyRecipe, onDeleteRecipe }) {
   return (
-    <div
-      style={{
-        background: C.white,
-        border: `1.5px solid ${C.border}`,
-        borderRadius: 12,
-        padding: 18,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "space-between",
-        gap: 14,
-      }}
-    >
-      <div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: C.dark, marginBottom: 6, fontFamily: "'Playfair Display', serif" }}>{title}</div>
-        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{sub}</div>
+    <article className="library-row">
+      <div className="library-row__top">
+        <div style={{ minWidth: 0 }}>
+          <h3 className="library-row__title">{profile.name}</h3>
+          <div className="library-row__sub">
+            {profile.method || "Recipe"}
+            {profile.updatedAt ? ` · Updated ${profile.updatedAt}` : profile.savedAt ? ` · Saved ${profile.savedAt}` : ""}
+          </div>
+          <div className="library-row__meta">
+            <Badge label={profile.method || "Recipe"} color="var(--accent)" />
+            {isEspressoMethod(profile.method) && profile.portafilterUsed && <Badge label={profile.portafilterUsed} color="var(--espresso)" subtle />}
+            {!isEspressoMethod(profile.method) && profile.steps?.length > 0 && <Badge label={`${profile.steps.length} steps`} color="var(--muted)" subtle />}
+          </div>
+        </div>
+        <div className="mobile-inline-actions" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <Btn variant="ghost" onClick={() => onCopyRecipe(profile)}>Copy</Btn>
+          <OverflowMenu
+            items={[
+              { label: "Edit Recipe", onClick: () => onEditRecipe(profile) },
+              { label: "Delete Recipe", onClick: () => onDeleteRecipe(profile), danger: true },
+            ]}
+          />
+        </div>
       </div>
-      <div>
-        <Btn onClick={onClick} disabled={disabled}>
-          {buttonLabel}
-        </Btn>
+
+      <div className="library-row__footer">
+        <div className="library-row__stats">
+          {profile.dose && <span>{profile.dose}g dose</span>}
+          {!isEspressoMethod(profile.method) && profile.water && <span>{profile.water}g water</span>}
+          {profile.brewTime && <span>{profile.brewTime}</span>}
+          {profile.grindSize && <span>Grind {profile.grindSize}</span>}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }
 
-export default function BrewsTab({ brews, beans, brewProfiles, onCreateRecipe, onEditRecipe, onCopyRecipe, onActiveBrew }) {
-  const beanMap = Object.fromEntries(beans.map((bean) => [bean.id, bean]));
-  const sortedBrews = [...brews].sort((a, b) => b.date.localeCompare(a.date));
+export default function BrewsTab({
+  brews,
+  beans,
+  brewableBeanCount = beans.length,
+  brewProfiles,
+  onCreateRecipe,
+  onEditRecipe,
+  onCopyRecipe,
+  onDeleteRecipe,
+  onActiveBrew,
+}) {
+  const [recipeSearch, setRecipeSearch] = useState("");
+  const [showRecipeFilters, setShowRecipeFilters] = useState(false);
+  const [recipeSort, setRecipeSort] = useState("recent");
+  const [logSearch, setLogSearch] = useState("");
+  const [showLogFilters, setShowLogFilters] = useState(false);
+  const [methodFilter, setMethodFilter] = useState("all");
+  const [logSort, setLogSort] = useState("recent");
+  const [expandedBrewIds, setExpandedBrewIds] = useState(() => new Set());
+
+  const beanMap = useMemo(() => Object.fromEntries(beans.map((bean) => [bean.id, bean])), [beans]);
+
+  const visibleProfiles = useMemo(() => {
+    const query = recipeSearch.trim().toLowerCase();
+    const next = brewProfiles.filter((profile) => {
+      const haystack = [profile.name, profile.method, profile.notes, profile.tastingNotes].join(" ").toLowerCase();
+      return !query || haystack.includes(query);
+    });
+
+    return sortProfiles(next, recipeSort);
+  }, [brewProfiles, recipeSearch, recipeSort]);
+
+  const visibleBrews = useMemo(() => {
+    const query = logSearch.trim().toLowerCase();
+    const next = brews.filter((brew) => {
+      const bean = beanMap[brew.beanId];
+      const matchesMethod = methodFilter === "all" || brew.method === methodFilter;
+      const haystack = [
+        brew.method,
+        brew.brewProfileName,
+        brew.notes,
+        brew.tastingNotes,
+        bean?.name,
+        bean?.roaster,
+      ].join(" ").toLowerCase();
+
+      return matchesMethod && (!query || haystack.includes(query));
+    });
+
+    return sortBrews(next, logSort, beanMap);
+  }, [beanMap, brews, logSearch, logSort, methodFilter]);
+
+  const recipeFiltersActive = recipeSort !== "recent";
+  const logFiltersActive = methodFilter !== "all" || logSort !== "recent";
+
+  const toggleExpanded = (brewId) => {
+    setExpandedBrewIds((prev) => {
+      const next = new Set(prev);
+
+      if (next.has(brewId)) {
+        next.delete(brewId);
+      } else {
+        next.add(brewId);
+      }
+
+      return next;
+    });
+  };
 
   return (
     <div>
-      <Header title="Brew Journal" sub={`${brews.length} session${brews.length !== 1 ? "s" : ""} recorded`} />
+      <Header
+        eyebrow="Brewing"
+        title="Brew Journal"
+        sub="Search first, scan visually, and reopen old brews without wading through a dashboard."
+        action={(
+          <>
+            <Btn variant="ghost" onClick={onCreateRecipe}>Create Recipe</Btn>
+            <Btn onClick={onActiveBrew} disabled={brewableBeanCount === 0}>Start Brew</Btn>
+          </>
+        )}
+      />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginBottom: 22 }}>
-        <ActionCard
-          title="1. Brew Recipes"
-          sub="Create or import a reusable brew recipe, including timed brew steps and cues."
-          buttonLabel="+ Create Recipe"
-          onClick={onCreateRecipe}
-        />
-        <ActionCard
-          title="2. Active Brew"
-          sub="Choose a bean, optionally load a recipe, brew live with the timer, and save an adjusted version if you make changes."
-          buttonLabel="+ Start Brew"
-          onClick={onActiveBrew}
-          disabled={beans.length === 0}
-        />
-      </div>
-
-      <div style={{ marginBottom: 22, padding: 16, background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12 }}>
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted, marginBottom: 10 }}>
-          Saved Brew Recipes
+      <div className="search-shell">
+        <div className="search-shell__top">
+          <Inp value={logSearch} onChange={(event) => setLogSearch(event.target.value)} placeholder="Search bean, method, recipe, or tasting notes" />
+          <Btn variant="ghost" onClick={() => setShowLogFilters((prev) => !prev)} className="search-shell__toggle">
+            {showLogFilters ? "Hide Filters" : logFiltersActive ? "Filters On" : "More Filters"}
+          </Btn>
         </div>
-        {brewProfiles.length === 0 ? (
-          <div style={{ fontSize: 13, color: C.muted }}>No brew recipes saved yet.</div>
-        ) : (
-          <div style={{ display: "grid", gap: 10 }}>
-            {brewProfiles.map((profile) => (
-                <div
-                  key={profile.id}
-                  className="mobile-split-row"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  border: `1px solid ${C.borderLt}`,
-                  borderRadius: 10,
-                  padding: "10px 12px",
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: C.dark }}>{profile.name}</div>
-                  <div style={{ fontSize: 12, color: C.muted }}>
-                    {isEspressoMethod(profile.method)
-                      ? [profile.method || "Recipe", profile.portafilterUsed, profile.grindSize ? `grind ${profile.grindSize}` : ""].filter(Boolean).join(" · ")
-                      : `${profile.method || "Recipe"}${profile.steps?.length ? ` · ${profile.steps.length} steps` : ""}`}
-                  </div>
-                </div>
-                <div className="mobile-inline-actions" style={{ display: "flex", gap: 8 }}>
-                  <Btn variant="ghost" onClick={() => onCopyRecipe(profile)}>
-                    Copy
-                  </Btn>
-                  <Btn variant="ghost" onClick={() => onEditRecipe(profile)}>
-                    Edit
-                  </Btn>
-                </div>
-              </div>
-            ))}
-          </div>
+
+        {showLogFilters && (
+          <Toolbar className="search-shell__filters">
+            <Sel value={methodFilter} onChange={(event) => setMethodFilter(event.target.value)}>
+              <option value="all">All methods</option>
+              {Array.from(new Set(brews.map((brew) => brew.method).filter(Boolean))).sort().map((method) => (
+                <option key={method} value={method}>{method}</option>
+              ))}
+            </Sel>
+            <Sel value={logSort} onChange={(event) => setLogSort(event.target.value)}>
+              <option value="recent">Sort: Recent</option>
+              <option value="rating">Sort: Rating</option>
+              <option value="bean">Sort: Bean</option>
+            </Sel>
+          </Toolbar>
         )}
       </div>
 
-      {sortedBrews.length === 0 ? (
-        <Empty
-          icon="📓"
-          title="No brews logged"
-          sub={beans.length === 0 ? "Add a bean first, then start brewing." : "Create a recipe or start an active brew session."}
-          onAdd={beans.length > 0 ? onActiveBrew : null}
-          addLabel="Start Brew"
-        />
+      {brews.length === 0 ? (
+        <Panel>
+          <Empty
+            title="No brews logged"
+            sub={brewableBeanCount === 0 ? "Add an active bean first, then start brewing." : "Start a brew or save a recipe for later."}
+            onAdd={brewableBeanCount > 0 ? onActiveBrew : null}
+            addLabel="Start Brew"
+          />
+        </Panel>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {sortedBrews.map((brew) => {
-            const bean = beanMap[brew.beanId];
-            const ratio = brew.dose && brew.water ? (parseFloat(brew.water) / parseFloat(brew.dose)).toFixed(1) : null;
-            const espresso = isEspressoMethod(brew.method);
-
-            return (
-              <div key={brew.id} style={{ background: C.white, border: `1.5px solid ${C.border}`, borderRadius: 12, padding: "18px 22px" }}>
-                <div className="mobile-split-row" style={{ display: "flex", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
-                  <div style={{ flex: 1, minWidth: 180 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7, flexWrap: "wrap" }}>
-                      <Badge label={brew.method} />
-                      <span style={{ fontSize: 12, color: C.muted }}>{brew.date}</span>
-                      {brew.rating > 0 && <StarRating value={brew.rating} size={13} />}
-                    </div>
-                    <p style={{ margin: "0 0 3px", fontSize: 15, fontWeight: 700, color: C.dark, fontFamily: "'Playfair Display', serif" }}>
-                      {bean?.name || "Unknown bean"}
-                    </p>
-                    {bean && <p style={{ margin: "0 0 6px", fontSize: 12, color: C.muted }}>{bean.roaster}</p>}
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: brew.tastingNotes ? 6 : 0 }}>
-                      {brew.brewProfileName && <Badge label={brew.brewProfileName} color={C.brown} />}
-                      {brew.steps?.length > 0 && !espresso && <Badge label={`${brew.steps.length} steps`} color={C.brown} />}
-                      {espresso && brew.portafilterUsed && <Badge label={brew.portafilterUsed} color={C.brown} />}
-                      {espresso && brew.didPreinfusion && <Badge label={`Preinfusion${brew.preinfusionSeconds ? ` ${brew.preinfusionSeconds}s` : ""}`} color={C.muted} />}
-                    </div>
-                    {brew.tastingNotes && <p style={{ margin: 0, fontSize: 13, color: C.muted, fontStyle: "italic" }}>{brew.tastingNotes}</p>}
-                  </div>
-                  <div style={{ display: "flex", gap: 18, flexShrink: 0, flexWrap: "wrap" }}>
-                    {brew.dose && <Stat label="Dose" value={`${brew.dose}g`} />}
-                    {espresso ? (
-                      <>
-                        {brew.portafilterUsed && <Stat label="Portafilter" value={brew.portafilterUsed} />}
-                        {brew.brewTime && <Stat label="Shot Time" value={brew.brewTime} />}
-                      </>
-                    ) : (
-                      <>
-                        {ratio && <Stat label="Ratio" value={`1:${ratio}`} />}
-                        {brew.waterTemp && <Stat label="Temp" value={`${brew.waterTemp}°C`} />}
-                        {brew.brewTime && <Stat label="Time" value={brew.brewTime} />}
-                      </>
-                    )}
-                    {brew.grindSize && <Stat label="Grind" value={brew.grindSize} />}
-                  </div>
+        <div className="bean-library-layout">
+          {visibleBrews.length > 0 ? (
+            <section>
+              <div className="bean-library-section-head">
+                <div>
+                  <div className="bean-library-section-head__eyebrow">Completed brews</div>
+                  <h3 className="bean-library-section-head__title">Recent cups</h3>
                 </div>
-                {brew.steps?.length > 0 && !espresso && (
-                  <div style={{ marginTop: 12, paddingTop: 12, borderTop: `1px solid ${C.borderLt}` }}>
-                    <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: C.muted, marginBottom: 8 }}>
-                      Brew Steps
-                    </div>
-                    <div style={{ display: "grid", gap: 8 }}>
-                      {brew.steps.map((step, index) => (
-                        <div
-                          key={`${brew.id}-step-${index}`}
-                          className="mobile-step-grid"
-                          style={{ display: "grid", gridTemplateColumns: "minmax(100px, 140px) minmax(90px, 110px) 1fr", gap: 12, fontSize: 13, color: C.dark }}
-                        >
-                          <div style={{ fontWeight: 700 }}>{step.label || `Step ${index + 1}`}</div>
-                          <div style={{ color: C.muted }}>{step.duration ? `${step.duration}s` : "--"}</div>
-                          <div style={{ color: C.muted }}>{step.notes || ""}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {brew.notes && (
-                  <p style={{ margin: "12px 0 0", fontSize: 13, color: C.muted, paddingTop: 12, borderTop: `1px solid ${C.borderLt}` }}>{brew.notes}</p>
-                )}
+                <div className="bean-library-section-head__count">{visibleBrews.length} showing</div>
               </div>
-            );
-          })}
+
+              <div className="bean-gallery">
+                {visibleBrews.map((brew) => {
+                  const bean = beanMap[brew.beanId];
+                  const expanded = expandedBrewIds.has(brew.id);
+                  const ratio = brew.dose && brew.water ? (parseFloat(brew.water) / parseFloat(brew.dose)).toFixed(1) : null;
+                  const espresso = isEspressoMethod(brew.method);
+                  const summary = brew.tastingNotes || brew.notes || "No tasting notes saved yet.";
+
+                  return (
+                    <article key={brew.id} className={`bean-card${expanded ? " is-expanded" : ""}`}>
+                      <div className="bean-card__image-wrap">
+                        {bean?.imageDataUrl ? (
+                          <img className="bean-card__image" src={bean.imageDataUrl} alt={bean?.name || "Brewed bean"} />
+                        ) : (
+                          <div className="bean-card__image bean-card__image--placeholder" aria-hidden="true">
+                            <span>{(bean?.name || brew.method || "B").slice(0, 1)}</span>
+                          </div>
+                        )}
+
+                        <div className="bean-card__badges">
+                          <Badge label={brew.method || "Brew"} color="var(--accent)" />
+                          {brew.brewProfileName && <Badge label={brew.brewProfileName} color="var(--espresso)" subtle />}
+                        </div>
+                      </div>
+
+                      <div className="bean-card__body">
+                        <div className="bean-card__top">
+                          <div style={{ minWidth: 0 }}>
+                            <h3 className="bean-card__title">{bean?.name || "Unknown bean"}</h3>
+                            <div className="bean-card__sub">
+                              {bean?.roaster || brew.method || "Brew log"}
+                              {brew.date ? ` · ${brew.date}` : ""}
+                            </div>
+                          </div>
+                          {brew.rating > 0 ? <StarRating value={brew.rating} size={16} /> : <Badge label="Logged" color="var(--muted)" subtle />}
+                        </div>
+
+                        <div className="bean-card__meta">
+                          {bean?.origin && <Badge label={bean.origin} color="var(--espresso)" subtle />}
+                          {espresso && brew.didPreinfusion && (
+                            <Badge
+                              label={`Preinfusion${brew.preinfusionSeconds ? ` ${brew.preinfusionSeconds}s` : ""}`}
+                              color="var(--success)"
+                              subtle
+                            />
+                          )}
+                          {!espresso && ratio && <Badge label={`1:${ratio}`} color="var(--muted)" subtle />}
+                        </div>
+
+                        <p className="bean-card__notes">
+                          {summary.slice(0, 110)}{summary.length > 110 ? "..." : ""}
+                        </p>
+
+                        <div className="bean-card__footer">
+                          <div className="bean-card__stats">
+                            {brew.dose && <span>{brew.dose}g dose</span>}
+                            {brew.brewTime && <span>{brew.brewTime}</span>}
+                            {brew.rating > 0 && <span>{brew.rating}★ rating</span>}
+                          </div>
+                          <Btn variant="ghost" onClick={() => toggleExpanded(brew.id)}>
+                            {expanded ? "Hide Details" : "Details"}
+                          </Btn>
+                        </div>
+
+                        {expanded && (
+                          <div className="bean-card__details">
+                            {(brew.tastingNotes || brew.notes) && (
+                              <div style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.7 }}>
+                                {brew.tastingNotes || brew.notes}
+                              </div>
+                            )}
+
+                            <div className="bean-card__detail-grid">
+                              <div className="bean-card__detail">
+                                <span>Brew date</span>
+                                <strong>{brew.date || "Not set"}</strong>
+                              </div>
+                              <div className="bean-card__detail">
+                                <span>Method</span>
+                                <strong>{brew.method || "Not set"}</strong>
+                              </div>
+                              {brew.brewTime && (
+                                <div className="bean-card__detail">
+                                  <span>{espresso ? "Shot time" : "Time"}</span>
+                                  <strong>{brew.brewTime}</strong>
+                                </div>
+                              )}
+                              {brew.dose && (
+                                <div className="bean-card__detail">
+                                  <span>Dose</span>
+                                  <strong>{brew.dose}g</strong>
+                                </div>
+                              )}
+                              {!espresso && ratio && (
+                                <div className="bean-card__detail">
+                                  <span>Ratio</span>
+                                  <strong>1:{ratio}</strong>
+                                </div>
+                              )}
+                              {!espresso && brew.waterTemp && (
+                                <div className="bean-card__detail">
+                                  <span>Water temp</span>
+                                  <strong>{brew.waterTemp}°C</strong>
+                                </div>
+                              )}
+                              {brew.grindSize && (
+                                <div className="bean-card__detail">
+                                  <span>Grind</span>
+                                  <strong>{brew.grindSize}</strong>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <Panel>
+              <Empty
+                title="No brews match those filters"
+                sub="Try widening the filters or search for a different bean or method."
+              />
+            </Panel>
+          )}
+
+          <Panel title="Saved Brew Recipes" sub="Reusable recipes stay nearby when you want to repeat a great cup." action={<Btn onClick={onCreateRecipe}>Create Recipe</Btn>}>
+            <div className="search-shell">
+              <div className="search-shell__top">
+                <Inp value={recipeSearch} onChange={(event) => setRecipeSearch(event.target.value)} placeholder="Search recipe name, method, or notes" />
+                <Btn variant="ghost" onClick={() => setShowRecipeFilters((prev) => !prev)} className="search-shell__toggle">
+                  {showRecipeFilters ? "Hide Filters" : recipeFiltersActive ? "Filters On" : "More Filters"}
+                </Btn>
+              </div>
+
+              {showRecipeFilters && (
+                <Toolbar className="search-shell__filters">
+                  <Sel value={recipeSort} onChange={(event) => setRecipeSort(event.target.value)}>
+                    <option value="recent">Sort: Recently Updated</option>
+                    <option value="name">Sort: Name</option>
+                    <option value="method">Sort: Method</option>
+                  </Sel>
+                </Toolbar>
+              )}
+            </div>
+
+            {visibleProfiles.length === 0 ? (
+              <div style={{ fontSize: 13, color: "var(--muted)" }}>No saved recipes match those filters yet.</div>
+            ) : (
+              <div className="collection-list">
+                {visibleProfiles.map((profile) => (
+                  <RecipeRow
+                    key={profile.id}
+                    profile={profile}
+                    onEditRecipe={onEditRecipe}
+                    onCopyRecipe={onCopyRecipe}
+                    onDeleteRecipe={onDeleteRecipe}
+                  />
+                ))}
+              </div>
+            )}
+          </Panel>
         </div>
       )}
     </div>

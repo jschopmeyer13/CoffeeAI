@@ -11,6 +11,10 @@ import {
 } from "../../lib/roast.js";
 import { Btn, Field, Inp, Sel, Txt } from "../ui.jsx";
 
+const ROAST_STAGE_WINDOW_SECONDS = 10;
+const ROAST_STAGE_WINDOW_HALF = ROAST_STAGE_WINDOW_SECONDS / 2;
+const ROAST_LIVE_REFRESH_MS = 50;
+
 function buildInitialForm(beans) {
   return {
     beanId: beans[0]?.id || "",
@@ -33,21 +37,35 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
   const [selectedProfileId, setSelectedProfileId] = useState("");
   const [timerRunning, setTimerRunning] = useState(false);
   const [roastStopped, setRoastStopped] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [firstCrackAtSeconds, setFirstCrackAtSeconds] = useState(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [firstCrackAtMs, setFirstCrackAtMs] = useState(null);
   const [expandedDescriptions, setExpandedDescriptions] = useState({});
   const [pendingFanFocusIndex, setPendingFanFocusIndex] = useState(null);
   const addStepButtonRef = useRef(null);
+  const runStartedAtRef = useRef(null);
+  const elapsedBeforeRunRef = useRef(0);
+  const latestElapsedMsRef = useRef(0);
 
   const beanMap = useMemo(() => Object.fromEntries(beans.map((bean) => [bean.id, bean])), [beans]);
   const selectedBean = beanMap[form.beanId];
 
   useEffect(() => {
     if (!timerRunning) return undefined;
-    const timerId = window.setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(timerId);
+
+    runStartedAtRef.current = performance.now();
+    setElapsedMs(latestElapsedMsRef.current);
+
+    const tick = () => {
+      const nextElapsedMs = elapsedBeforeRunRef.current + (performance.now() - runStartedAtRef.current);
+      latestElapsedMsRef.current = nextElapsedMs;
+      setElapsedMs(nextElapsedMs);
+    };
+
+    const timerId = window.setInterval(tick, ROAST_LIVE_REFRESH_MS);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
   }, [timerRunning]);
 
   useEffect(() => {
@@ -59,7 +77,10 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
   }, [pendingFanFocusIndex, form.profileRows.length]);
 
   const setField = (key) => (event) => setForm((prev) => ({ ...prev, [key]: event.target.value }));
-  const liveDevelopmentSeconds = firstCrackAtSeconds !== null ? Math.max(elapsedSeconds - firstCrackAtSeconds, 0) : 0;
+  const elapsedSeconds = Math.floor(elapsedMs / 1000);
+  const firstCrackAtSeconds = firstCrackAtMs === null ? null : Math.floor(firstCrackAtMs / 1000);
+  const liveDevelopmentMs = firstCrackAtMs !== null ? Math.max(elapsedMs - firstCrackAtMs, 0) : 0;
+  const liveDevelopmentSeconds = Math.floor(liveDevelopmentMs / 1000);
   const effectiveDuration = form.duration || formatMinutes(elapsedSeconds);
   const effectiveFirstCrack = form.firstCrack || formatMinutes(firstCrackAtSeconds ?? 0);
   const effectiveDevelopmentTime = form.developmentTime || (firstCrackAtSeconds !== null ? String(liveDevelopmentSeconds) : "");
@@ -77,9 +98,45 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
     .sort((a, b) => a.seconds - b.seconds);
   const currentPlannedStep = plannedTimeline.filter((row) => row.seconds <= elapsedSeconds).at(-1) || null;
   const nextPlannedStep = plannedTimeline.find((row) => row.seconds > elapsedSeconds) || null;
+  const developmentTimelineMax = (roastStageTargets.at(-1)?.secondsAfterFirstCrack || 0) + ROAST_STAGE_WINDOW_HALF;
+
+  const toggleTimer = () => {
+    setRoastStopped(false);
+
+    if (timerRunning) {
+      elapsedBeforeRunRef.current = latestElapsedMsRef.current;
+      setTimerRunning(false);
+      return;
+    }
+
+    latestElapsedMsRef.current = elapsedBeforeRunRef.current;
+    setTimerRunning(true);
+  };
+
+  const resetTracker = () => {
+    runStartedAtRef.current = null;
+    elapsedBeforeRunRef.current = 0;
+    latestElapsedMsRef.current = 0;
+    setTimerRunning(false);
+    setRoastStopped(false);
+    setElapsedMs(0);
+    setFirstCrackAtMs(null);
+    setForm((prev) => ({
+      ...prev,
+      duration: "",
+      firstCrack: "",
+      developmentTime: "",
+    }));
+  };
+
+  const markFirstCrack = () => {
+    if (elapsedMs <= 0) return;
+    setFirstCrackAtMs(latestElapsedMsRef.current || elapsedMs);
+  };
 
   const stopRoast = () => {
     if (elapsedSeconds === 0) return;
+    elapsedBeforeRunRef.current = latestElapsedMsRef.current;
     setTimerRunning(false);
     setRoastStopped(true);
     setForm((prev) => ({
@@ -163,18 +220,69 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
   };
 
   const estimatedStages = roastStageTargets.map((stage) => {
-    if (firstCrackAtSeconds === null) {
-      return { ...stage, clock: "--:--", remaining: null, reached: false };
+    if (firstCrackAtMs === null) {
+      return {
+        ...stage,
+        clock: "--:--",
+        remaining: null,
+        reached: false,
+        windowStart: Math.max(stage.secondsAfterFirstCrack - ROAST_STAGE_WINDOW_HALF, 0),
+        windowEnd: stage.secondsAfterFirstCrack + ROAST_STAGE_WINDOW_HALF,
+        windowStartClock: "--:--",
+        windowEndClock: "--:--",
+        timelinePosition: (stage.secondsAfterFirstCrack / developmentTimelineMax) * 100,
+        windowOffset: (Math.max(stage.secondsAfterFirstCrack - ROAST_STAGE_WINDOW_HALF, 0) / developmentTimelineMax) * 100,
+        windowWidth: (ROAST_STAGE_WINDOW_SECONDS / developmentTimelineMax) * 100,
+        state: "waiting",
+        statusLabel: "Waiting for first crack",
+      };
     }
 
-    const stageTime = firstCrackAtSeconds + stage.secondsAfterFirstCrack;
+    const stageTime = firstCrackAtMs / 1000 + stage.secondsAfterFirstCrack;
+    const windowStart = Math.max(stage.secondsAfterFirstCrack - ROAST_STAGE_WINDOW_HALF, 0);
+    const windowEnd = stage.secondsAfterFirstCrack + ROAST_STAGE_WINDOW_HALF;
+    const windowStartClock = formatClock(firstCrackAtMs / 1000 + windowStart);
+    const windowEndClock = formatClock(firstCrackAtMs / 1000 + windowEnd);
+    const state = liveDevelopmentMs < windowStart * 1000
+      ? "upcoming"
+      : liveDevelopmentMs <= windowEnd * 1000
+        ? "active"
+        : "reached";
+
     return {
       ...stage,
       clock: formatClock(stageTime),
       remaining: stageTime - elapsedSeconds,
       reached: elapsedSeconds >= stageTime,
+      windowStart,
+      windowEnd,
+      windowStartClock,
+      windowEndClock,
+      timelinePosition: (stage.secondsAfterFirstCrack / developmentTimelineMax) * 100,
+      windowOffset: (windowStart / developmentTimelineMax) * 100,
+      windowWidth: ((windowEnd - windowStart) / developmentTimelineMax) * 100,
+      state,
+      statusLabel: state === "active"
+        ? `In range · ${windowStartClock}-${windowEndClock}`
+        : state === "upcoming"
+          ? `Opens in ${formatClock(windowStart - liveDevelopmentMs / 1000)}`
+          : `Passed · ${windowStartClock}-${windowEndClock}`,
     };
   });
+
+  const developmentProgress = firstCrackAtMs === null || developmentTimelineMax <= 0
+    ? 0
+    : Math.min(liveDevelopmentMs / (developmentTimelineMax * 1000), 1) * 100;
+  const activeStage = estimatedStages.find((stage) => stage.state === "active") || null;
+  const nextStage = estimatedStages.find((stage) => stage.state === "upcoming") || null;
+  const lastReachedStage = [...estimatedStages].reverse().find((stage) => stage.state === "reached") || null;
+  const developmentSummary = firstCrackAtMs === null
+    ? "Mark first crack to start the roast level timeline."
+    : activeStage
+      ? `${activeStage.label} window is active.`
+      : nextStage
+        ? `${nextStage.label} opens in ${formatClock(nextStage.windowStart - liveDevelopmentMs / 1000)}.`
+        : `${lastReachedStage?.label || roastStageTargets.at(-1)?.label || "Final"} window has passed.`;
 
   return (
     <div>
@@ -231,28 +339,14 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Btn
               variant={timerRunning ? "ghost" : "dark"}
-              onClick={() => {
-                setRoastStopped(false);
-                setTimerRunning((prev) => !prev);
-              }}
+              onClick={toggleTimer}
             >
               {timerRunning ? "Pause Timer" : elapsedSeconds > 0 ? "Resume Timer" : "Start Timer"}
             </Btn>
-            <Btn variant="ghost" onClick={() => {
-              setTimerRunning(false);
-              setRoastStopped(false);
-              setElapsedSeconds(0);
-              setFirstCrackAtSeconds(null);
-              setForm((prev) => ({
-                ...prev,
-                duration: "",
-                firstCrack: "",
-                developmentTime: "",
-              }));
-            }}>
+            <Btn variant="ghost" onClick={resetTracker}>
               Reset
             </Btn>
-            <Btn variant="gold" onClick={() => setFirstCrackAtSeconds(elapsedSeconds)} disabled={elapsedSeconds === 0}>
+            <Btn variant="gold" onClick={markFirstCrack} disabled={elapsedSeconds === 0}>
               {firstCrackAtSeconds === null ? "Mark First Crack" : "Re-Mark First Crack"}
             </Btn>
             <Btn
@@ -294,32 +388,67 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
             </div>
             {nextPlannedStep?.description && <div style={{ fontSize: 12, color: "#5c3317", marginTop: 6 }}>{nextPlannedStep.description}</div>}
           </div>
-          <div style={{ padding: 14, borderRadius: 10, background: "#fffdf7", border: "1px solid rgba(139, 108, 74, 0.18)" }}>
+          {/* <div style={{ padding: 14, borderRadius: 10, background: "#fffdf7", border: "1px solid rgba(139, 108, 74, 0.18)" }}>
             <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8b6c4a", marginBottom: 5 }}>Development</div>
             <div style={{ fontSize: 24, fontWeight: 700, color: "#1b0e06" }}>
               {firstCrackAtSeconds === null ? "--:--" : formatClock(liveDevelopmentSeconds)}
             </div>
-          </div>
+          </div> */}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10 }}>
-          {estimatedStages.map((stage) => (
-            <div
-              key={stage.label}
-              style={{
-                padding: 12,
-                borderRadius: 10,
-                background: stage.reached ? "#f4d8b1" : "#fffdf7",
-                border: stage.reached ? "1px solid rgba(181, 98, 28, 0.4)" : "1px solid rgba(139, 108, 74, 0.18)",
-              }}
-            >
-              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: "#8b6c4a", marginBottom: 5 }}>{stage.label}</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: "#1b0e06", marginBottom: 4 }}>{stage.clock}</div>
-              <div style={{ fontSize: 12, color: "#8b6c4a" }}>
-                {firstCrackAtSeconds === null ? "Waiting for first crack" : stage.remaining > 0 ? `${formatClock(stage.remaining)} remaining` : "Reached"}
-              </div>
+        <div className="roast-stage-timeline">
+          <div className="roast-stage-timeline__header">
+            <div>
+              <div className="roast-stage-timeline__eyebrow">Roast level timeline</div>
+              <div className="roast-stage-timeline__title">Development progression after first crack</div>
             </div>
-          ))}
+            <div className="roast-stage-timeline__summary">
+              {firstCrackAtSeconds === null ? "--:--" : formatClock(liveDevelopmentSeconds)}
+            </div>
+          </div>
+
+          <div className="roast-stage-timeline__sub">
+            {developmentSummary}
+          </div>
+
+          <div className="roast-stage-timeline__track">
+            <div className="roast-stage-timeline__rail">
+              <div className="roast-stage-timeline__base" />
+              <div className="roast-stage-timeline__fill" style={{ transform: `scaleX(${developmentProgress / 100})` }} />
+            </div>
+            {estimatedStages.map((stage) => (
+              <div
+                key={`${stage.label}-window`}
+                className={`roast-stage-timeline__window is-${stage.state}`}
+                style={{
+                  left: `${stage.windowOffset}%`,
+                  width: `${stage.windowWidth}%`,
+                }}
+              />
+            ))}
+            {estimatedStages.map((stage) => (
+              <div
+                key={stage.label}
+                className={`roast-stage-timeline__marker is-${stage.state}`}
+                style={{ left: `${stage.timelinePosition}%` }}
+              >
+                <span className="roast-stage-timeline__dot" />
+              </div>
+            ))}
+          </div>
+
+          <div className="roast-stage-timeline__levels">
+            {estimatedStages.map((stage) => (
+              <div key={`${stage.label}-label`} className={`roast-stage-timeline__level is-${stage.state}`}>
+                <div className="roast-stage-timeline__level-name">{stage.label}</div>
+                <div className="roast-stage-timeline__level-time">{stage.clock}</div>
+                <div className="roast-stage-timeline__level-range">
+                  {firstCrackAtSeconds === null ? "Window starts after first crack" : `${stage.windowStartClock}-${stage.windowEndClock}`}
+                </div>
+                <div className="roast-stage-timeline__level-status">{stage.statusLabel}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -427,9 +556,8 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
                         height: 28,
                         borderRadius: 999,
                         border: "1.5px solid rgba(161, 75, 43, 0.24)",
-                        background: "linear-gradient(180deg, rgba(255, 244, 236, 0.98), rgba(249, 225, 214, 0.98))",
+                        background: "#fff6f1",
                         color: "#a14b2b",
-                        boxShadow: "0 3px 10px rgba(161, 75, 43, 0.14)",
                         fontSize: 17,
                         lineHeight: 1,
                         cursor: form.profileRows.length === 1 ? "not-allowed" : "pointer",
@@ -461,7 +589,7 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
           style={{
             padding: "12px 16px 14px",
             borderTop: "1px solid rgba(139, 108, 74, 0.12)",
-            background: "linear-gradient(180deg, rgba(255, 253, 247, 0.92), rgba(252, 244, 233, 0.96))",
+            background: "#fdf8ee",
           }}
         >
           <button
@@ -526,7 +654,6 @@ export default function ActiveRoastForm({ beans, roastProfiles, onSave, onClose 
               id: uid(),
               createdAt: todayFn(),
             });
-            onClose();
           }}
           disabled={!form.beanId}
         >

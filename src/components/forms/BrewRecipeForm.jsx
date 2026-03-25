@@ -321,7 +321,6 @@ export default function BrewRecipeForm({ profile, mode = "create", onSave, onClo
               savedAt: mode === "edit" && profile?.savedAt ? profile.savedAt : todayFn(),
               updatedAt: todayFn(),
             });
-            onClose();
           }}
           disabled={!form.name.trim()}
         >

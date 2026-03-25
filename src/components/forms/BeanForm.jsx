@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ROAST_LEVELS, PROCESSES, todayFn, uid } from "../../constants/coffee.js";
 import { readFileAsDataUrl } from "../../lib/files.js";
 import { extractBeanDetailsFromImage, useGeminiAvailability } from "../../lib/gemini.js";
+import { buildManagedInventoryRecord } from "../../lib/inventory.js";
 import { Btn, Field, Inp, Sel, Txt } from "../ui.jsx";
 
 function normalizeLinksInput(value) {
@@ -12,20 +13,40 @@ function normalizeLinksInput(value) {
     .map((entry) => (entry.startsWith("http://") || entry.startsWith("https://") ? entry : `https://${entry}`));
 }
 
-export default function BeanForm({ onSave, onClose }) {
-  const [form, setForm] = useState({
-    name: "",
-    origin: "",
-    roaster: "",
-    roastLevel: "Medium",
-    variety: "",
-    process: "Washed",
-    purchaseDate: todayFn(),
-    weight: "",
-    notes: "",
-    linksText: "",
-    imageDataUrl: "",
-  });
+function buildInitialForm(bean, mode) {
+  if (!bean) {
+    return {
+      name: "",
+      origin: "",
+      roaster: "",
+      roastLevel: "Medium",
+      variety: "",
+      process: "Washed",
+      purchaseDate: todayFn(),
+      weight: "",
+      notes: "",
+      linksText: "",
+      imageDataUrl: "",
+    };
+  }
+
+  return {
+    name: bean.name || "",
+    origin: bean.origin || "",
+    roaster: bean.roaster || "",
+    roastLevel: bean.roastLevel || "Medium",
+    variety: bean.variety || "",
+    process: bean.process || "Washed",
+    purchaseDate: mode === "repurchase" ? todayFn() : (bean.purchaseDate || todayFn()),
+    weight: bean.weight || "",
+    notes: bean.notes || "",
+    linksText: Array.isArray(bean.links) ? bean.links.join("\n") : "",
+    imageDataUrl: bean.imageDataUrl || "",
+  };
+}
+
+export default function BeanForm({ onSave, onClose, bean = null, mode = "create" }) {
+  const [form, setForm] = useState(() => buildInitialForm(bean, mode));
   const [scanState, setScanState] = useState({ loading: false, error: "", fileName: "" });
   const fileInputRef = useRef(null);
   const { enabled: canScan, requiresPasscode, authenticated } = useGeminiAvailability();
@@ -85,6 +106,13 @@ export default function BeanForm({ onSave, onClose }) {
           border: "1px solid rgba(181, 98, 28, 0.18)",
         }}
       >
+        {(mode === "edit" || mode === "repurchase") && (
+          <div style={{ marginBottom: 12, fontSize: 12, color: "#8b6c4a", lineHeight: 1.5 }}>
+            {mode === "repurchase"
+              ? "Repurchasing reactivates this bean and records a new purchase snapshot."
+              : "Edit the current bean details without changing its place in the library."}
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
           <div>
             <div style={{ fontSize: 13, fontWeight: 700, color: "#5c3317", marginBottom: 4 }}>Scan coffee bag with Gemini</div>
@@ -186,16 +214,22 @@ export default function BeanForm({ onSave, onClose }) {
             if (!form.name || !form.roaster) return;
             const { linksText, ...rest } = form;
             onSave({
-              ...rest,
-              links: normalizeLinksInput(form.linksText),
-              id: uid(),
-              createdAt: todayFn(),
+              ...buildManagedInventoryRecord({
+                nextFields: {
+                  ...rest,
+                  links: normalizeLinksInput(form.linksText),
+                  updatedAt: todayFn(),
+                },
+                existingItem: bean,
+                mode,
+              }),
+              id: mode === "create" ? uid() : bean.id,
+              createdAt: mode === "create" ? todayFn() : bean.createdAt,
             });
-            onClose();
           }}
           disabled={!form.name || !form.roaster}
         >
-          Add Bean
+          {mode === "edit" ? "Save Bean" : mode === "repurchase" ? "Repurchase Bean" : "Add Bean"}
         </Btn>
       </div>
     </div>
